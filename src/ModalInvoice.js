@@ -40,10 +40,8 @@ export function ModalInvoice({ spk, termin, onClose, onSave }) {
         <Input label="Nomor Invoice" value={form.nomorInvoice} onChange={set('nomorInvoice')} required
           placeholder="misal: INV/2026/05/001" />
         <Grid>
-          <div>
-            <Input label="TOP (Progress Termin)" value={termin.top} readOnly
-              note={`Termin ${termin.no} dari ${spk.totalTermin}`} />
-          </div>
+          <Input label="TOP (Progress Termin)" value={termin.top} readOnly
+            note={`Termin ${termin.no} dari ${spk.totalTermin}`} />
           <Input label="Delivery Date" type="date" value={form.deliveryDate} onChange={set('deliveryDate')} required />
         </Grid>
         <Input label="Nomor Resi (Opsional)" value={form.nomorResi} onChange={set('nomorResi')}
@@ -156,16 +154,31 @@ export function ModalFaktur({ spk, termin, onClose, onSave }) {
 
 /* ── MODAL PAYMENT ─────────────────────────────────────── */
 export function ModalPayment({ spk, termin, onClose, onSave }) {
-  const [form, setForm] = useState({ nominalDiterima: '', tglPayment: '', buktiBayar: '', statusFeeAE: 'In Progress' });
-  const set = k => v => setForm(f => ({ ...f, [k]: v }));
   const p = calcPajak(termin.nominalDPP);
   const feeAE = calcFeeAE(termin.nominalDPP, p.pph23);
+
+  // LOGIKA BARU: nominal payment berbeda berdasarkan jenis client
+  // BUMN  : DPP - PPh23       (tidak kena VAT — VAT disetor sendiri)
+  // Swasta: DPP + VAT - PPh23 (bayar penuh termasuk VAT, dikurangi PPh23)
+  const isBUMN = spk.jenisClient === 'BUMN';
+  const expectedPayment = isBUMN
+    ? p.dpp - p.pph23          // BUMN: DPP - PPh23
+    : p.total - p.pph23;       // Swasta: (DPP + VAT) - PPh23
+
+  const [form, setForm] = useState({
+    nominalDiterima: String(expectedPayment),
+    tglPayment: '',
+    buktiBayar: '',
+    statusFeeAE: 'In Progress',
+  });
+
+  const set = k => v => setForm(f => ({ ...f, [k]: v }));
   const umurPembayaran = (form.tglPayment && termin.faktur?.tglFaktur)
     ? Math.floor((new Date(form.tglPayment) - new Date(termin.faktur.tglFaktur)) / 86400000)
     : null;
 
   const handleSave = () => {
-    if (!form.nominalDiterima || !form.tglPayment) return;
+    if (!form.nominalDiterima || !form.tglPayment || !form.buktiBayar) return;
     onSave({
       payment: {
         nominalDiterima: parseFloat(form.nominalDiterima),
@@ -182,19 +195,54 @@ export function ModalPayment({ spk, termin, onClose, onSave }) {
   };
 
   return (
-    <Modal onClose={onClose} width={560}>
+    <Modal onClose={onClose} width={580}>
       <ModalHeader title="Konfirmasi Pembayaran" subtitle={`${spk.nomorSPK} · TOP ${termin.top}`} onClose={onClose} />
       <div style={{ padding: '16px 20px 20px' }}>
+
+        {/* Kalkulasi Box berdasarkan Jenis Client */}
+        <div style={{
+          background: isBUMN ? 'rgba(59,130,246,.08)' : 'rgba(168,85,247,.08)',
+          border: `1px solid ${isBUMN ? 'rgba(59,130,246,.3)' : 'rgba(168,85,247,.3)'}`,
+          borderRadius: 10, padding: '12px 14px', marginBottom: 16,
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: isBUMN ? 'var(--accent)' : 'var(--purple)' }}>
+              {isBUMN ? '🏛 Client BUMN' : '🏢 Client Swasta'} — Formula Payment
+            </span>
+            <span style={{
+              fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 10,
+              background: isBUMN ? 'rgba(59,130,246,.2)' : 'rgba(168,85,247,.2)',
+              color: isBUMN ? 'var(--accent)' : 'var(--purple)',
+            }}>
+              {isBUMN ? 'DPP − PPh23' : 'DPP + VAT − PPh23'}
+            </span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+            <InfoRow label="DPP" value={fmt(p.dpp)} />
+            {!isBUMN && <InfoRow label="VAT (11%)" value={fmt(p.vat)} />}
+            <InfoRow label="PPh23 (2%)" value={`− ${fmt(p.pph23)}`} />
+            <div style={{ gridColumn: isBUMN ? '1/-1' : 'auto' }}>
+              <InfoRow label={<strong style={{ color: 'var(--green)' }}>Estimasi Diterima</strong>}
+                value={<strong style={{ color: 'var(--green)', fontSize: 14 }}>{fmt(expectedPayment)}</strong>} />
+            </div>
+          </div>
+          <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text3)', fontStyle: 'italic' }}>
+            {isBUMN
+              ? 'BUMN menyetorkan VAT langsung ke kas negara, sehingga pembayaran ke vendor = DPP − PPh23.'
+              : 'Client Swasta membayar total invoice termasuk VAT, dikurangi potongan PPh23.'}
+          </div>
+        </div>
+
         <div style={{ background: 'var(--surface2)', borderRadius: 8, padding: '10px 14px', marginBottom: 14, border: '1px solid var(--border)' }}>
           <InfoRow label="Nomor Faktur" value={termin.faktur?.nomorFaktur} />
-          <InfoRow label="Nominal Total Invoice" value={fmt(p.total)} />
-          <InfoRow label="PPh23 (akan dipotong client)" value={fmt(p.pph23)} />
-          <InfoRow label="Estimasi Diterima (excl. PPh23)" value={fmt(p.total - p.pph23)} />
+          <InfoRow label="Nominal Total Invoice (DPP + VAT)" value={fmt(p.total)} />
+          <InfoRow label="PPh23 dipotong client" value={fmt(p.pph23)} />
         </div>
 
         <SectionTitle>Detail Pembayaran</SectionTitle>
         <Input label="Nominal Payment Received (Rp)" type="number" value={form.nominalDiterima}
-          onChange={set('nominalDiterima')} required placeholder="Jumlah aktual yang diterima" />
+          onChange={set('nominalDiterima')} required
+          note={`Ter-isi otomatis sesuai formula ${isBUMN ? 'BUMN' : 'Swasta'}. Ubah jika ada perbedaan aktual.`} />
         <Input label="Tanggal Payment" type="date" value={form.tglPayment} onChange={set('tglPayment')} required />
         <Grid>
           <AutoField label="Bulan Payment" value={form.tglPayment ? new Date(form.tglPayment).toLocaleString('id-ID', { month: 'long' }) : '—'} />
