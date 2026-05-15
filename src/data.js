@@ -43,7 +43,7 @@ export const calcPajak = (dpp) => {
   const vat = Math.round(d * 0.11);
   const total = d + vat;
   const pph23 = Math.round(d * 0.02);
-  return { dppLainLain, vat, total, pph23 };
+  return { dpp: d, dppLainLain, vat, total, pph23 };
 };
 
 export const calcFeeAE = (dpp, pph23) => {
