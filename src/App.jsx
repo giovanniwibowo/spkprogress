@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { SEED_DATA, fmt, fmtDate, daysDiff, ageLabel, ageColor, STATUS, statusColor, calcPajak } from './data';
+import { SEED_DATA, fmt, fmtDate, daysDiff, ageLabel, ageColor, STATUS, calcPajak } from './data';
 import { Btn, Badge } from './ui';
 import ModalSPK from './ModalSPK';
 import ModalDetail from './ModalDetail';
