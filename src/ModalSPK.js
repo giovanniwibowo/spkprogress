@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, ModalHeader, Btn, Input, Select, Textarea, Grid, SectionTitle } from './ui';
-import { generateTOP } from './data';
+import { generateTOP, fmt } from './data';
 
 const emptyTalent = () => ({ nama: '', onboard: '', offboard: '' });
 
@@ -15,12 +15,17 @@ export default function ModalSPK({ onClose, onSave }) {
   const [talents, setTalents] = useState([emptyTalent()]);
   const [step, setStep] = useState(1);
   const [errors, setErrors] = useState({});
+  const [jadwalList, setJadwalList] = useState({});
 
   const set = (k) => (v) => setForm(f => ({ ...f, [k]: v }));
 
   const addTalent = () => setTalents(t => [...t, emptyTalent()]);
   const removeTalent = (i) => setTalents(t => t.filter((_, idx) => idx !== i));
   const setTalent = (i, k, v) => setTalents(t => t.map((x, idx) => idx === i ? { ...x, [k]: v } : x));
+
+  // BUG FIX: parse nominal sebagai float langsung — tidak pakai replace(/\D/g,'')
+  // karena input type="number" sudah pure numeric
+  const getNominalSPK = () => parseFloat(form.nominalSPK) || 0;
 
   const validateStep1 = () => {
     const e = {};
@@ -43,7 +48,40 @@ export default function ModalSPK({ onClose, onSave }) {
 
   const handleNext = () => { if (validateStep1()) setStep(2); };
 
+  const handleSimpan = () => {
+    const n = parseInt(form.totalTermin) || 1;
+    const tops = generateTOP(n);
+    const nominalSPK = getNominalSPK();
+    // DPP = Nominal SPK / 1.11 (exclude PPN), dibagi jumlah termin
+    const dppPerTermin = Math.round((nominalSPK / 1.11) / n);
+    const id = 'SPK-' + Date.now();
+
+    const termin = tops.map((top, i) => ({
+      id: 't' + (i + 1), no: i + 1,
+      deskripsi: `Termin ${i + 1} dari ${n}`,
+      top,
+      tglJadwal: jadwalList[i] || '',
+      nominalDPP: dppPerTermin,
+      invoice: null, faktur: null, payment: null,
+      status: 'Draft',
+    }));
+
+    const spk = {
+      ...form,
+      id,
+      nominalSPK,        // BUG FIX: simpan sebagai angka murni
+      totalTermin: n,
+      talents: talents.filter(t => t.nama),
+      termin,
+    };
+    onSave(spk);
+    onClose();
+  };
+
   const inputStyle = (key) => errors[key] ? { borderColor: 'var(--red)' } : {};
+  const n = parseInt(form.totalTermin) || 1;
+  const nominalSPK = getNominalSPK();
+  const dppEstimasi = nominalSPK > 0 ? Math.round((nominalSPK / 1.11) / n) : 0;
 
   return (
     <Modal onClose={onClose} width={620}>
@@ -112,7 +150,7 @@ export default function ModalSPK({ onClose, onSave }) {
               <Select label="Jenis Tagihan" value={form.jenisTagihan} onChange={set('jenisTagihan')}
                 options={['Bulanan', 'Per Fitur Bulanan', 'Termin']} required />
               <Input label="Total Termin / Periode" type="number" value={form.totalTermin}
-                onChange={set('totalTermin')} note="Jumlah termin pembayaran (contoh: 3 → TOP 1/3, 2/3, 3/3)" />
+                onChange={set('totalTermin')} note="Jumlah termin (contoh: 3 → TOP 1/3, 2/3, 3/3)" />
             </Grid>
             <Input label="Periode Penagihan" value={form.periodePenagihan} onChange={set('periodePenagihan')}
               placeholder="misal: Bulanan per bulan berjalan" />
@@ -131,7 +169,7 @@ export default function ModalSPK({ onClose, onSave }) {
 
             {Object.keys(errors).length > 0 && (
               <div style={{ background: 'var(--red-bg)', border: '1px solid rgba(239,68,68,.3)', borderRadius: 8, padding: '10px 14px', fontSize: 12, color: 'var(--red)', marginBottom: 10 }}>
-                Mohon lengkapi field yang wajib diisi sebelum melanjutkan.
+                Mohon lengkapi field yang wajib diisi.
               </div>
             )}
 
@@ -146,28 +184,29 @@ export default function ModalSPK({ onClose, onSave }) {
         {step === 2 && (
           <>
             <div style={{ background: 'var(--surface2)', borderRadius: 8, padding: '12px 14px', marginBottom: 16, border: '1px solid var(--border)' }}>
-              <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 2 }}>Sistem akan membuat <strong style={{ color: 'var(--text)' }}>{form.totalTermin} termin</strong> dengan pilihan TOP:</div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                {generateTOP(form.totalTermin).map(t => (
+              <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 6 }}>
+                Sistem akan membuat <strong style={{ color: 'var(--text)' }}>{n} termin</strong> dengan pilihan TOP:
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                {generateTOP(n).map(t => (
                   <span key={t} style={{ background: 'rgba(59,130,246,.15)', color: 'var(--accent)', padding: '2px 10px', borderRadius: 20, fontSize: 12, fontWeight: 700 }}>{t}</span>
                 ))}
               </div>
-              <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 8 }}>
-                DPP per termin (estimasi): <strong style={{ color: 'var(--text)' }}>
-                  {form.nominalSPK
-                    ? new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
-                        .format(Math.round((parseFloat(String(form.nominalSPK).replace(/\D/g, '')) / 1.11) / parseInt(form.totalTermin || 1)))
-                    : '—'}
-                </strong> (Nominal SPK exclude PPN ÷ jumlah termin)
+              <div style={{ fontSize: 11, color: 'var(--text3)' }}>
+                Nominal SPK: <strong style={{ color: 'var(--text)' }}>{fmt(nominalSPK)}</strong>
+                {' · '}DPP per termin (estimasi): <strong style={{ color: 'var(--accent)' }}>{fmt(dppEstimasi)}</strong>
+                <span style={{ color: 'var(--text3)' }}> (SPK excl. PPN 11% ÷ {n} termin)</span>
               </div>
             </div>
 
             <SectionTitle>Jadwal Termin (opsional — bisa diisi nanti)</SectionTitle>
-            {generateTOP(form.totalTermin).map((top, i) => (
+            {generateTOP(n).map((top, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                 <span style={{ background: 'rgba(59,130,246,.15)', color: 'var(--accent)', padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>{top}</span>
-                <input type="date" placeholder="Jadwal tagihan"
-                  id={`jadwal-${i}`}
+                <input
+                  type="date"
+                  value={jadwalList[i] || ''}
+                  onChange={e => setJadwalList(prev => ({ ...prev, [i]: e.target.value }))}
                   style={{ flex: 1, background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 12px', color: 'var(--text)', fontSize: 13, outline: 'none' }}
                 />
               </div>
@@ -177,35 +216,7 @@ export default function ModalSPK({ onClose, onSave }) {
               <Btn variant="ghost" onClick={() => setStep(1)}>← Kembali</Btn>
               <div style={{ display: 'flex', gap: 8 }}>
                 <Btn variant="ghost" onClick={onClose}>Batal</Btn>
-                <Btn variant="green" onClick={() => {
-                  // read jadwal from inputs
-                  const tops = generateTOP(form.totalTermin);
-                  const jadwalMap = tops.map((_, i) => {
-                    const el = document.getElementById(`jadwal-${i}`);
-                    return el ? el.value : '';
-                  });
-                  // inject jadwal then save
-                  const n = parseInt(form.totalTermin) || 1;
-                  const dppPerTermin = form.nominalSPK
-                    ? Math.round((parseFloat(String(form.nominalSPK).replace(/\D/g, '')) / 1.11) / n)
-                    : 0;
-                  const id = 'SPK-' + Date.now();
-                  const termin = tops.map((top, i) => ({
-                    id: 't' + (i + 1), no: i + 1,
-                    deskripsi: `Termin ${i + 1} dari ${n}`,
-                    top, tglJadwal: jadwalMap[i],
-                    nominalDPP: dppPerTermin,
-                    invoice: null, faktur: null, payment: null,
-                    status: 'Draft',
-                  }));
-                  const spk = {
-                    ...form, id,
-                    nominalSPK: parseFloat(String(form.nominalSPK).replace(/\D/g, '')),
-                    totalTermin: n, talents: talents.filter(t => t.nama), termin,
-                  };
-                  onSave(spk);
-                  onClose();
-                }}>Simpan SPK</Btn>
+                <Btn variant="green" onClick={handleSimpan}>Simpan SPK</Btn>
               </div>
             </div>
           </>
