@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Modal, ModalHeader, Btn, Input, Select, Grid, AutoField, SectionTitle, InfoRow } from './ui';
-import { calcPajak, calcFeeAE, fmt, fmtDate, daysDiff, ageLabel, ageColor, generateTOP, STATUS } from './data';
+import { calcPajak, calcFeeAE, fmt, fmtDate, daysDiff, ageLabel, ageColor, STATUS } from './data';
 
 /* ── MODAL INVOICE ─────────────────────────────────────── */
 export function ModalInvoice({ spk, termin, onClose, onSave }) {
