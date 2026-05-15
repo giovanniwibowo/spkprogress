@@ -1,527 +1,726 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useRef, useCallback } from "react";
 
+// ─── THEME ────────────────────────────────────────────────────────────────────
 const C = {
-  bg:'#FAF7F2', surface:'#FFFFFF', surfaceAlt:'#F5F2ED', border:'#E8E3DB', borderMid:'#D4CEC5',
-  navy:'#1A3A52', coral:'#D97757', coralLight:'#FEF0E8', coralBorder:'#F4C5A3',
-  coralText:'#7A3614', coralLabel:'#A04A1F',
-  green:'#2D6A4F', greenLight:'#D8F3DC',
-  purple:'#534AB7', purpleLight:'#EDE9FB',
-  red:'#991B1B', redLight:'#FECACA',
-  blue:'#1E40AF', blueLight:'#DBEAFE',
-  textPrimary:'#1A1A1A', textSecondary:'#6B6560', textTertiary:'#9B948D',
+  bg: "#FAF7F2",
+  surface: "#FFFFFF",
+  surfaceAlt: "#F5F2ED",
+  border: "#E8E3DB",
+  borderLight: "#F0ECE6",
+  navy: "#1A3A52",
+  navyLight: "#2B5070",
+  coral: "#D97757",
+  coralLight: "#F0956E",
+  green: "#2D6A4F",
+  greenLight: "#3D8A65",
+  purple: "#534AB7",
+  purpleLight: "#6B62D4",
+  gold: "#B8860B",
+  text: "#1A1714",
+  textSecondary: "#6B6560",
+  textTertiary: "#9B948D",
+  white: "#FFFFFF",
 };
 
-const INIT = [
-  { id:'SPK-2025-001', tanggal:'2025-08-15', pekerjaan:'Maintenance ATM Region Jakarta Pusat', client:'PT Bank Mandiri Tbk', nilai:45000000, status_pekerjaan:'Selesai', tanggal_selesai:'2025-09-12', pic:'Budi Santoso',
-    termin:[{id:'t1',no:1,deskripsi:'Pembayaran 100% setelah BAST',persen:100,nilai:45000000,tanggal_jadwal:'2025-09-25',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null}]},
-  { id:'SPK-2025-002', tanggal:'2025-08-20', pekerjaan:'Instalasi Jaringan Cabang Bekasi', client:'PT Telkom Indonesia', nilai:78500000, status_pekerjaan:'Selesai', tanggal_selesai:'2025-09-25', pic:'Andi Wijaya',
-    termin:[
-      {id:'t1',no:1,deskripsi:'DP 30%',persen:30,nilai:23550000,tanggal_jadwal:'2025-08-30',tanggal_invoice:'2025-08-28',tanggal_faktur_pajak:'2025-08-30',tanggal_bayar:'2025-09-10',bukti_bayar:'TF_Mandiri_28082025.pdf'},
-      {id:'t2',no:2,deskripsi:'Progress 40%',persen:40,nilai:31400000,tanggal_jadwal:'2025-09-15',tanggal_invoice:'2025-09-12',tanggal_faktur_pajak:'2025-09-14',tanggal_bayar:'2025-09-25',bukti_bayar:'TF_Mandiri_12092025.pdf'},
-      {id:'t3',no:3,deskripsi:'Pelunasan setelah BAST',persen:30,nilai:23550000,tanggal_jadwal:'2025-10-05',tanggal_invoice:'2025-09-28',tanggal_faktur_pajak:'2025-09-30',tanggal_bayar:'2025-10-15',bukti_bayar:'TF_Mandiri_28092025.pdf'}]},
-  { id:'SPK-2025-003', tanggal:'2025-09-01', pekerjaan:'Supply CCTV 24 Unit', client:'PT Pertamina (Persero)', nilai:120000000, status_pekerjaan:'Selesai', tanggal_selesai:'2025-10-05', pic:'Budi Santoso',
-    termin:[
-      {id:'t1',no:1,deskripsi:'DP 50% setelah PO',persen:50,nilai:60000000,tanggal_jadwal:'2025-09-15',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null},
-      {id:'t2',no:2,deskripsi:'Pelunasan setelah BAST',persen:50,nilai:60000000,tanggal_jadwal:'2025-10-20',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null}]},
-  { id:'SPK-2025-004', tanggal:'2025-09-10', pekerjaan:'Maintenance AC Server Room', client:'PT PLN (Persero)', nilai:32000000, status_pekerjaan:'Selesai', tanggal_selesai:'2025-09-30', pic:'Sri Mulyati',
-    termin:[{id:'t1',no:1,deskripsi:'Pembayaran setelah BAST',persen:100,nilai:32000000,tanggal_jadwal:'2025-10-15',tanggal_invoice:'2025-10-02',tanggal_faktur_pajak:'2025-10-05',tanggal_bayar:'2025-10-25',bukti_bayar:'TF_BNI_02102025.pdf'}]},
-  { id:'SPK-2025-005', tanggal:'2025-09-15', pekerjaan:'Renovasi Lobby Cabang Sudirman', client:'PT Bank Mandiri Tbk', nilai:250000000, status_pekerjaan:'On Progress', tanggal_selesai:null, pic:'Andi Wijaya',
-    termin:[
-      {id:'t1',no:1,deskripsi:'DP 20%',persen:20,nilai:50000000,tanggal_jadwal:'2025-09-25',tanggal_invoice:'2025-09-20',tanggal_faktur_pajak:'2025-09-22',tanggal_bayar:'2025-10-05',bukti_bayar:'TF_Mandiri_20092025.pdf'},
-      {id:'t2',no:2,deskripsi:'Progress 40%',persen:40,nilai:100000000,tanggal_jadwal:'2025-11-15',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null},
-      {id:'t3',no:3,deskripsi:'Progress 30%',persen:30,nilai:75000000,tanggal_jadwal:'2025-12-30',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null},
-      {id:'t4',no:4,deskripsi:'Pelunasan 10% setelah BAST',persen:10,nilai:25000000,tanggal_jadwal:'2026-02-15',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null}]},
-  { id:'SPK-2025-006', tanggal:'2025-09-22', pekerjaan:'Pengadaan Toner Printer 50 unit', client:'PT Telkom Indonesia', nilai:18750000, status_pekerjaan:'Selesai', tanggal_selesai:'2025-10-10', pic:'Sri Mulyati',
-    termin:[{id:'t1',no:1,deskripsi:'Pembayaran 100%',persen:100,nilai:18750000,tanggal_jadwal:'2025-10-25',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null}]},
-  { id:'SPK-2025-007', tanggal:'2025-10-01', pekerjaan:'Audit Keamanan Jaringan', client:'PT Pertamina (Persero)', nilai:95000000, status_pekerjaan:'Selesai', tanggal_selesai:'2025-10-28', pic:'Budi Santoso',
-    termin:[
-      {id:'t1',no:1,deskripsi:'DP 40%',persen:40,nilai:38000000,tanggal_jadwal:'2025-10-10',tanggal_invoice:'2025-10-08',tanggal_faktur_pajak:'2025-10-10',tanggal_bayar:'2025-10-22',bukti_bayar:'TF_BCA_08102025.pdf'},
-      {id:'t2',no:2,deskripsi:'Pelunasan 60%',persen:60,nilai:57000000,tanggal_jadwal:'2025-11-10',tanggal_invoice:'2025-11-01',tanggal_faktur_pajak:'2025-11-03',tanggal_bayar:null,bukti_bayar:null}]},
-  { id:'SPK-2025-008', tanggal:'2025-10-05', pekerjaan:'Instalasi Genset 250 KVA', client:'PT PLN (Persero)', nilai:185000000, status_pekerjaan:'Selesai', tanggal_selesai:'2025-11-15', pic:'Andi Wijaya',
-    termin:[
-      {id:'t1',no:1,deskripsi:'DP 30%',persen:30,nilai:55500000,tanggal_jadwal:'2025-10-15',tanggal_invoice:'2025-10-12',tanggal_faktur_pajak:'2025-10-14',tanggal_bayar:'2025-10-28',bukti_bayar:'TF_Mandiri_12102025.pdf'},
-      {id:'t2',no:2,deskripsi:'Progress 50%',persen:50,nilai:92500000,tanggal_jadwal:'2025-11-05',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null},
-      {id:'t3',no:3,deskripsi:'Pelunasan 20%',persen:20,nilai:37000000,tanggal_jadwal:'2025-11-25',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null}]},
-  { id:'SPK-2025-009', tanggal:'2025-10-12', pekerjaan:'Maintenance UPS Data Center', client:'PT Bank Mandiri Tbk', nilai:42000000, status_pekerjaan:'Selesai', tanggal_selesai:'2025-11-08', pic:'Sri Mulyati',
-    termin:[{id:'t1',no:1,deskripsi:'Pembayaran 100%',persen:100,nilai:42000000,tanggal_jadwal:'2025-11-20',tanggal_invoice:'2025-11-10',tanggal_faktur_pajak:'2025-11-12',tanggal_bayar:'2025-11-30',bukti_bayar:'TF_Mandiri_10112025.pdf'}]},
-  { id:'SPK-2025-010', tanggal:'2025-10-20', pekerjaan:'Supply & Install Access Door', client:'PT Telkom Indonesia', nilai:56500000, status_pekerjaan:'Selesai', tanggal_selesai:'2025-11-18', pic:'Budi Santoso',
-    termin:[
-      {id:'t1',no:1,deskripsi:'DP 50%',persen:50,nilai:28250000,tanggal_jadwal:'2025-10-30',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null},
-      {id:'t2',no:2,deskripsi:'Pelunasan 50%',persen:50,nilai:28250000,tanggal_jadwal:'2025-11-30',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null}]},
-  { id:'SPK-2025-011', tanggal:'2025-11-01', pekerjaan:'Cleaning Service Q4', client:'PT Pertamina (Persero)', nilai:28000000, status_pekerjaan:'On Progress', tanggal_selesai:null, pic:'Sri Mulyati',
-    termin:[
-      {id:'t1',no:1,deskripsi:'Bulan November',persen:33.33,nilai:9333000,tanggal_jadwal:'2025-12-05',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null},
-      {id:'t2',no:2,deskripsi:'Bulan Desember',persen:33.33,nilai:9333000,tanggal_jadwal:'2026-01-05',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null},
-      {id:'t3',no:3,deskripsi:'Bulan Januari',persen:33.34,nilai:9334000,tanggal_jadwal:'2026-02-05',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null}]},
-  { id:'SPK-2025-012', tanggal:'2025-11-10', pekerjaan:'Pengadaan Laptop 15 Unit', client:'PT PLN (Persero)', nilai:225000000, status_pekerjaan:'Selesai', tanggal_selesai:'2025-12-05', pic:'Andi Wijaya',
-    termin:[
-      {id:'t1',no:1,deskripsi:'DP 30% saat PO',persen:30,nilai:67500000,tanggal_jadwal:'2025-11-20',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null},
-      {id:'t2',no:2,deskripsi:'Pelunasan 70% setelah BAST',persen:70,nilai:157500000,tanggal_jadwal:'2025-12-20',tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null}]},
+const F = {
+  display: "'Fraunces', Georgia, serif",
+  body: "'Plus Jakarta Sans', system-ui, sans-serif",
+};
+
+// ─── SAMPLE DATA ──────────────────────────────────────────────────────────────
+const SAMPLE_SPKS = [
+  {
+    id: "SPK-001",
+    nomorSpk: "B.1100 P-DRB/01/2026",
+    tanggalSpk: "2026-01-10",
+    namaPerusahaan: "PT. Entrepreneur Trust Digital",
+    jenisPekerjaan: "Pengembangan Sistem Monitoring Jaringan",
+    nilaiKontrak: 450000000,
+    jangkaWaktu: 8,
+    status: "aktif",
+    termins: [
+      { id: "T1", nama: "Termin 1 - 30%", nilai: 135000000, status: "paid", tanggalInvoice: "2026-02-01", tanggalBayar: "2026-02-15" },
+      { id: "T2", nama: "Termin 2 - 40%", nilai: 180000000, status: "unpaid", tanggalInvoice: "2026-03-15", tanggalBayar: null },
+      { id: "T3", nama: "Termin 3 - 30%", nilai: 135000000, status: "unbilled", tanggalInvoice: null, tanggalBayar: null },
+    ],
+  },
+  {
+    id: "SPK-002",
+    nomorSpk: "B.1150 P-DRB/02/2026",
+    tanggalSpk: "2026-02-05",
+    namaPerusahaan: "PT. Mitra Solusi Teknologi",
+    jenisPekerjaan: "Implementasi Core Banking Module",
+    nilaiKontrak: 820000000,
+    jangkaWaktu: 12,
+    status: "aktif",
+    termins: [
+      { id: "T1", nama: "Termin 1 - 25%", nilai: 205000000, status: "paid", tanggalInvoice: "2026-02-20", tanggalBayar: "2026-03-05" },
+      { id: "T2", nama: "Termin 2 - 25%", nilai: 205000000, status: "unbilled", tanggalInvoice: null, tanggalBayar: null },
+      { id: "T3", nama: "Termin 3 - 25%", nilai: 205000000, status: "unbilled", tanggalInvoice: null, tanggalBayar: null },
+      { id: "T4", nama: "Termin 4 - 25%", nilai: 205000000, status: "unbilled", tanggalInvoice: null, tanggalBayar: null },
+    ],
+  },
 ];
 
-const TODAY = new Date('2026-01-15');
-const fmt  = n => 'Rp ' + Math.round(n).toLocaleString('id-ID');
-const fmtS = n => n>=1e9?'Rp '+(n/1e9).toFixed(2)+'M':n>=1e6?'Rp '+(n/1e6).toFixed(1)+'jt':'Rp '+Math.round(n).toLocaleString('id-ID');
-const fmtD = d => d ? new Date(d).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'2-digit'}) : '-';
-const daysSince = d => d ? Math.max(0,Math.floor((TODAY-new Date(d))/86400000)) : 0;
+// ─── HELPERS ──────────────────────────────────────────────────────────────────
+const fmt = (n) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
+const fmtS = (n) => {
+  if (n >= 1e9) return `Rp ${(n / 1e9).toFixed(1)}M`;
+  if (n >= 1e6) return `Rp ${(n / 1e6).toFixed(0)}jt`;
+  return fmt(n);
+};
+const fmtDate = (d) => d ? new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "-";
 
-function spkStatus(spk) {
-  if (spk.termin.every(t=>t.tanggal_bayar)) return 'lunas';
-  if (spk.termin.some(t=>t.tanggal_invoice&&!t.tanggal_bayar)) return 'unpaid';
-  if (spk.status_pekerjaan==='Selesai'&&spk.termin.some(t=>!t.tanggal_invoice)) return 'unbilled';
-  return spk.status_pekerjaan==='On Progress'?'progress':'unbilled';
-}
-
-const ss = {
-  inp: {width:'100%',padding:'8px 10px',fontSize:13,border:'1px solid #E8E3DB',borderRadius:8,background:'#F5F2ED',color:'#1A1A1A',outline:'none',boxSizing:'border-box'},
-  lbl: {fontSize:11,fontWeight:600,color:'#6B6560',display:'block',marginBottom:4},
-  card: {background:'#FFFFFF',border:'1px solid #E8E3DB',borderRadius:12,padding:'16px 20px',marginBottom:16},
-  btnP: {background:'#1A3A52',color:'white',border:'none',borderRadius:8,padding:'9px 18px',fontSize:13,fontWeight:600,cursor:'pointer',display:'inline-flex',alignItems:'center',gap:6},
-  btnC: {background:'#D97757',color:'white',border:'none',borderRadius:8,padding:'9px 18px',fontSize:13,fontWeight:600,cursor:'pointer',display:'inline-flex',alignItems:'center',gap:6},
-  btnO: {background:'transparent',color:'#1A1A1A',border:'1px solid #D4CEC5',borderRadius:8,padding:'9px 18px',fontSize:13,fontWeight:500,cursor:'pointer',display:'inline-flex',alignItems:'center',gap:6},
-  btnSm: v=>({background:v==='coral'?'#D97757':v==='outline'?'transparent':'#1A3A52',color:v==='outline'?'#1A1A1A':'white',border:v==='outline'?'1px solid #D4CEC5':'none',borderRadius:6,padding:'5px 10px',fontSize:11,fontWeight:600,cursor:'pointer'}),
-  badge: type=>{const m={success:{bg:'#D8F3DC',c:'#2D6A4F'},warning:{bg:'#FEF0E8',c:'#A04A1F'},danger:{bg:'#FECACA',c:'#991B1B'},progress:{bg:'#DBEAFE',c:'#1E40AF'},neutral:{bg:'#F5F2ED',c:'#6B6560'},purple:{bg:'#EDE9FB',c:'#534AB7'}};const s=m[type]||m.neutral;return{display:'inline-block',padding:'2px 9px',borderRadius:10,fontSize:11,fontWeight:600,background:s.bg,color:s.c,whiteSpace:'nowrap'};},
+const statusConfig = {
+  paid: { label: "Lunas", color: C.green, bg: "#E8F5EE" },
+  unpaid: { label: "Belum Bayar", color: C.purple, bg: "#EEEDF9" },
+  unbilled: { label: "Belum Invoice", color: C.coral, bg: "#FDF0EB" },
 };
 
-function Modal({children,onClose}) {
-  useEffect(()=>{const f=e=>e.key==='Escape'&&onClose();window.addEventListener('keydown',f);return()=>window.removeEventListener('keydown',f);},[onClose]);
+// ─── COMPONENTS ───────────────────────────────────────────────────────────────
+const Badge = ({ status }) => {
+  const cfg = statusConfig[status] || { label: status, color: C.textSecondary, bg: C.surfaceAlt };
   return (
-    <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.45)',zIndex:100,display:'flex',alignItems:'flex-start',justifyContent:'center',padding:'20px 16px',overflowY:'auto'}} onClick={e=>e.target===e.currentTarget&&onClose()}>
-      <div style={{background:'#FFFFFF',borderRadius:16,padding:24,width:'100%',maxWidth:600,margin:'auto'}}>{children}</div>
-    </div>
+    <span style={{ fontSize: 11, fontWeight: 600, color: cfg.color, background: cfg.bg, padding: "3px 8px", borderRadius: 20, fontFamily: F.body, letterSpacing: "0.02em" }}>
+      {cfg.label}
+    </span>
   );
-}
+};
 
-function MHdr({id,title,sub,onClose}) {
-  return (
-    <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:16,gap:12}}>
-      <div>
-        {id&&<div style={{fontFamily:'monospace',fontSize:11,color:'#9B948D',marginBottom:2}}>{id}</div>}
-        <div style={{fontSize:16,fontWeight:700,color:'#1A1A1A'}}>{title}</div>
-        {sub&&<div style={{fontSize:12,color:'#6B6560',marginTop:2}}>{sub}</div>}
-      </div>
-      <button onClick={onClose} style={{width:28,height:28,borderRadius:6,border:'1px solid #E8E3DB',background:'#F5F2ED',cursor:'pointer',fontSize:14,color:'#6B6560',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>x</button>
-    </div>
-  );
-}
+const Card = ({ children, style }) => (
+  <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 16, padding: "20px 24px", ...style }}>
+    {children}
+  </div>
+);
 
-function MilestoneTrack({t}) {
-  const stages=[{key:'tanggal_jadwal',label:'Jadwal'},{key:'tanggal_invoice',label:'Invoice'},{key:'tanggal_faktur_pajak',label:'Faktur'},{key:'tanggal_bayar',label:'Dibayar'}];
-  const doneIdx=stages.reduce((last,s,i)=>t[s.key]?i:last,-1);
-  return (
-    <div style={{display:'flex',marginTop:8}}>
-      {stages.map((s,i)=>{
-        const done=i<=doneIdx,active=i===doneIdx+1;
-        return (
-          <div key={i} style={{flex:1,textAlign:'center',position:'relative'}}>
-            {i>0&&<div style={{position:'absolute',top:8,left:0,right:'50%',height:2,background:done?'#2D6A4F':'#E8E3DB'}}/>}
-            {i<3&&<div style={{position:'absolute',top:8,left:'50%',right:0,height:2,background:i<doneIdx?'#2D6A4F':'#E8E3DB'}}/>}
-            <div style={{width:18,height:18,borderRadius:'50%',margin:'0 auto 4px',position:'relative',zIndex:1,display:'flex',alignItems:'center',justifyContent:'center',fontSize:9,fontWeight:700,background:done?'#2D6A4F':active?'#D97757':'#F5F2ED',border:'2px solid '+(done?'#2D6A4F':active?'#D97757':'#D4CEC5'),color:(done||active)?'white':'#9B948D'}}>
-              {done?'+':active?'>':''}
-            </div>
-            <div style={{fontSize:9,color:'#9B948D',lineHeight:1.2}}>{s.label}</div>
-            <div style={{fontSize:9,color:done?'#2D6A4F':'#9B948D',fontWeight:done?600:400}}>{fmtD(t[s.key])}</div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+// ─── UPLOAD SPK MODAL ─────────────────────────────────────────────────────────
+const UploadSPKModal = ({ onClose, onConfirm }) => {
+  const [step, setStep] = useState("upload"); // upload | extracting | preview | error
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [extracted, setExtracted] = useState(null);
+  const [editedData, setEditedData] = useState(null);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [dragOver, setDragOver] = useState(false);
+  const fileRef = useRef();
 
-function UpdateModal({spk,termin:t,onClose,onSave}) {
-  const [inv,setInv]=useState(t.tanggal_invoice||'');
-  const [fak,setFak]=useState(t.tanggal_faktur_pajak||'');
-  const [bay,setBay]=useState(t.tanggal_bayar||'');
-  const [bkt,setBkt]=useState(t.bukti_bayar||null);
-  return (
-    <Modal onClose={onClose}>
-      <MHdr id={spk.id+' - Termin '+t.no+' dari '+spk.termin.length} title={t.deskripsi} sub={spk.pekerjaan} onClose={onClose}/>
-      <div style={{background:'#F5F2ED',border:'1px solid #E8E3DB',borderRadius:8,padding:'10px 14px',marginBottom:14,display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:12}}>
-        {[['Nilai',fmt(t.nilai)],['Persen',t.persen+'%'],['Jadwal',fmtD(t.tanggal_jadwal)]].map(([l,v])=>(<div key={l}><div style={{fontSize:10,color:'#9B948D'}}>{l}</div><div style={{fontSize:14,fontWeight:700}}>{v}</div></div>))}
-      </div>
-      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:10}}>
-        <div><label style={ss.lbl}>Tanggal Kirim Invoice</label><input type="date" style={ss.inp} value={inv} onChange={e=>setInv(e.target.value)}/></div>
-        <div><label style={ss.lbl}>Tanggal Kirim Faktur Pajak</label><input type="date" style={ss.inp} value={fak} onChange={e=>setFak(e.target.value)}/></div>
-      </div>
-      <div style={{marginBottom:10}}><label style={ss.lbl}>Tanggal Pembayaran Diterima</label><input type="date" style={ss.inp} value={bay} onChange={e=>setBay(e.target.value)}/></div>
-      <div style={{marginBottom:10}}>
-        <label style={ss.lbl}>Upload Bukti Pembayaran</label>
-        {bkt?(
-          <div style={{display:'flex',alignItems:'center',gap:8,padding:'8px 12px',borderRadius:8,background:'#D8F3DC',border:'1px solid #2D6A4F'}}>
-            <span style={{fontSize:12,color:'#2D6A4F',flex:1}}>{bkt}</span>
-            <button onClick={()=>setBkt(null)} style={{border:'none',background:'none',cursor:'pointer',color:'#2D6A4F',fontSize:14}}>x</button>
-          </div>
-        ):(
-          <label style={{display:'block',padding:14,borderRadius:8,border:'1.5px dashed #D4CEC5',textAlign:'center',cursor:'pointer',background:'#F5F2ED'}}>
-            <div style={{fontSize:20,marginBottom:4}}>^</div>
-            <div style={{fontSize:13,fontWeight:500,color:'#6B6560'}}>Klik untuk upload bukti transfer</div>
-            <div style={{fontSize:11,color:'#9B948D',marginTop:2}}>PDF, JPG, PNG (max 5MB)</div>
-            <input type="file" accept=".pdf,.jpg,.jpeg,.png" style={{display:'none'}} onChange={e=>e.target.files[0]&&setBkt(e.target.files[0].name)}/>
-          </label>
-        )}
-      </div>
-      {bay&&!bkt&&<div style={{background:'#FEF0E8',border:'1px solid #F4C5A3',borderRadius:8,padding:'10px 14px',marginBottom:12,fontSize:12,color:'#7A3614'}}>Disarankan upload bukti bayar untuk audit trail.</div>}
-      <div style={{display:'flex',gap:8,marginTop:16}}>
-        <button style={{...ss.btnO,flex:1,justifyContent:'center'}} onClick={onClose}>Batal</button>
-        <button style={{...ss.btnP,flex:1,justifyContent:'center'}} onClick={()=>onSave({tanggal_invoice:inv||null,tanggal_faktur_pajak:fak||null,tanggal_bayar:bay||null,bukti_bayar:bkt})}>Simpan</button>
-      </div>
-    </Modal>
-  );
-}
+  const handleFile = useCallback((f) => {
+    if (!f) return;
+    const allowed = ["image/jpeg", "image/png", "image/jpg", "application/pdf"];
+    if (!allowed.includes(f.type)) {
+      setErrorMsg("Format tidak didukung. Gunakan JPG, PNG, atau PDF.");
+      setStep("error");
+      return;
+    }
+    setFile(f);
+    if (f.type.startsWith("image/")) {
+      const reader = new FileReader();
+      reader.onload = (e) => setPreview(e.target.result);
+      reader.readAsDataURL(f);
+    } else {
+      setPreview(null);
+    }
+    setStep("confirm-upload");
+  }, []);
 
-function DetailModal({spk,onClose,onUpdate}) {
-  return (
-    <Modal onClose={onClose}>
-      <MHdr id={spk.id+' - PIC: '+spk.pic} title={spk.pekerjaan} sub={spk.client+' - '+fmt(spk.nilai)} onClose={onClose}/>
-      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8,marginBottom:14}}>
-        {[['Tanggal SPK',fmtD(spk.tanggal)],['Status',spk.status_pekerjaan],['Tgl Selesai',fmtD(spk.tanggal_selesai)]].map(([l,v])=>(
-          <div key={l} style={{background:'#F5F2ED',border:'1px solid #E8E3DB',borderRadius:8,padding:'10px 14px'}}>
-            <div style={{fontSize:10,color:'#9B948D',marginBottom:2}}>{l}</div>
-            <div style={{fontSize:13,fontWeight:600}}>{v}</div>
-          </div>
-        ))}
-      </div>
-      <div style={{fontSize:11,fontWeight:600,color:'#6B6560',textTransform:'uppercase',letterSpacing:'0.04em',marginBottom:8}}>Jadwal & Status Pembayaran</div>
-      {spk.termin.map(t=>{
-        const overdue=spk.status_pekerjaan==='Selesai'&&!t.tanggal_invoice&&daysSince(t.tanggal_jadwal)>0;
-        return (
-          <div key={t.id} style={{background:'#F5F2ED',border:'1px solid #E8E3DB',borderRadius:10,padding:12,marginBottom:8}}>
-            <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:8}}>
-              <div style={{width:22,height:22,borderRadius:'50%',background:'#1A3A52',color:'white',display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:700,flexShrink:0}}>{t.no}</div>
-              <div style={{flex:1}}>
-                <span style={{fontSize:13,fontWeight:600}}>{t.deskripsi}</span>
-                {overdue&&<span style={{...ss.badge('danger'),marginLeft:8,fontSize:10}}>{daysSince(t.tanggal_jadwal)}h overdue</span>}
-              </div>
-              <div style={{textAlign:'right'}}>
-                <div style={{fontSize:13,fontWeight:700}}>{fmtS(t.nilai)}</div>
-                <div style={{fontSize:10,color:'#9B948D'}}>{t.persen}%</div>
-              </div>
-            </div>
-            <MilestoneTrack t={t}/>
-            {t.bukti_bayar&&<div style={{marginTop:8,padding:'5px 8px',borderRadius:6,background:'#D8F3DC',fontSize:11,color:'#2D6A4F'}}>{t.bukti_bayar} (tersimpan)</div>}
-            <div style={{marginTop:10,textAlign:'right'}}>
-              <button style={ss.btnSm(t.tanggal_bayar?'outline':'primary')} onClick={()=>onUpdate(spk.id,t.id)}>{t.tanggal_bayar?'Edit':'+ Update Pembayaran'}</button>
-            </div>
-          </div>
-        );
-      })}
-      <div style={{display:'flex',justifyContent:'flex-end',marginTop:8}}>
-        <button style={ss.btnO} onClick={onClose}>Tutup</button>
-      </div>
-    </Modal>
-  );
-}
-
-function AddModal({onClose,onAdd}) {
-  const [step,setStep]=useState(1);
-  const [form,setForm]=useState({id:'SPK-2026-0'+Math.floor(Math.random()*90+10),tanggal:'2026-01-15',pekerjaan:'',client:'',nilai:'',pic:'',status_pekerjaan:'On Progress'});
-  const [termin,setTermin]=useState([{id:'t1',no:1,deskripsi:'DP',persen:30,nilai:0,tanggal_jadwal:''}]);
-  const num=parseFloat(String(form.nilai).replace(/[^\d]/g,''))||0;
-  const totalPct=termin.reduce((s,t)=>s+parseFloat(t.persen||0),0);
-  const ok1=form.pekerjaan&&form.client&&form.nilai&&form.pic;
-  const ok2=Math.abs(totalPct-100)<0.5&&termin.every(t=>t.deskripsi&&t.tanggal_jadwal);
-  useEffect(()=>{setTermin(p=>p.map(t=>({...t,nilai:(num*parseFloat(t.persen||0))/100})));},[num]);
-  const updT=(i,f,v)=>setTermin(p=>{const n=[...p];n[i]={...n[i],[f]:v};if(f==='persen')n[i].nilai=(num*parseFloat(v||0))/100;return n;});
-  const addT=()=>{const n=termin.length+1;setTermin(p=>[...p,{id:'t'+n,no:n,deskripsi:'',persen:0,nilai:0,tanggal_jadwal:''}]);};
-  const rmT=i=>{if(termin.length<=1)return;setTermin(p=>p.filter((_,j)=>j!==i).map((t,j)=>({...t,no:j+1,id:'t'+(j+1)})));};
-  const preset=p=>{
-    if(p==='lump')setTermin([{id:'t1',no:1,deskripsi:'Pembayaran 100% setelah BAST',persen:100,nilai:num,tanggal_jadwal:''}]);
-    if(p==='3070')setTermin([{id:'t1',no:1,deskripsi:'DP 30%',persen:30,nilai:num*0.3,tanggal_jadwal:''},{id:'t2',no:2,deskripsi:'Pelunasan 70%',persen:70,nilai:num*0.7,tanggal_jadwal:''}]);
-    if(p==='304030')setTermin([{id:'t1',no:1,deskripsi:'DP 30%',persen:30,nilai:num*0.3,tanggal_jadwal:''},{id:'t2',no:2,deskripsi:'Progress 40%',persen:40,nilai:num*0.4,tanggal_jadwal:''},{id:'t3',no:3,deskripsi:'Pelunasan 30%',persen:30,nilai:num*0.3,tanggal_jadwal:''}]);
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setDragOver(false);
+    handleFile(e.dataTransfer.files[0]);
   };
-  const save=()=>onAdd({...form,nilai:num,tanggal_selesai:form.status_pekerjaan==='Selesai'?form.tanggal:null,
-    termin:termin.map(t=>({...t,nilai:(num*parseFloat(t.persen))/100,tanggal_invoice:null,tanggal_faktur_pajak:null,tanggal_bayar:null,bukti_bayar:null}))});
-  const F=({label,fid,...props})=>(<div><label style={ss.lbl}>{label}</label><input style={ss.inp} {...props} value={form[fid]} onChange={e=>setForm(f=>({...f,[fid]:e.target.value}))}/></div>);
+
+  const extractData = async () => {
+    setStep("extracting");
+    try {
+      // Convert file to base64
+      const base64 = await new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(r.result.split(",")[1]);
+        r.onerror = () => rej(new Error("Read failed"));
+        r.readAsDataURL(file);
+      });
+
+      const isImage = file.type.startsWith("image/");
+      const mediaType = file.type === "image/png" ? "image/png" : file.type === "application/pdf" ? "application/pdf" : "image/jpeg";
+
+      const contentBlock = isImage
+        ? { type: "image", source: { type: "base64", media_type: mediaType, data: base64 } }
+        : { type: "document", source: { type: "base64", media_type: "application/pdf", data: base64 } };
+
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          messages: [{
+            role: "user",
+            content: [
+              contentBlock,
+              {
+                type: "text",
+                text: `Ekstrak data dari dokumen SPK (Surat Perintah Kerja) ini dan kembalikan HANYA JSON tanpa markdown, tanpa backtick, tanpa penjelasan apapun. Format JSON:
+{
+  "nomorSpk": "nomor SPK",
+  "tanggalSpk": "YYYY-MM-DD",
+  "namaPerusahaan": "nama perusahaan penerima tugas",
+  "alamatPerusahaan": "alamat",
+  "noTelp": "nomor telepon",
+  "suratPenawaran": "nomor surat penawaran",
+  "tanggalPenawaran": "YYYY-MM-DD",
+  "jenisPekerjaan": "jenis pekerjaan",
+  "nilaiKontrak": angka_numerik_tanpa_titik_koma,
+  "jangkaWaktu": angka_bulan_saja,
+  "catatan": "catatan jika ada"
+}
+Jika field tidak ditemukan, gunakan string kosong "" atau 0 untuk angka.`
+              }
+            ]
+          }]
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || "API error");
+
+      const rawText = data.content?.map(b => b.text || "").join("").trim();
+      const clean = rawText.replace(/```json|```/g, "").trim();
+      const parsed = JSON.parse(clean);
+
+      setExtracted(parsed);
+      setEditedData({
+        ...parsed,
+        jangkaWaktu: parsed.jangkaWaktu || 6,
+        nilaiKontrak: parsed.nilaiKontrak || 0,
+      });
+      setStep("preview");
+    } catch (err) {
+      console.error(err);
+      setErrorMsg("Gagal mengekstrak data. Pastikan foto jelas dan cukup terang. " + err.message);
+      setStep("error");
+    }
+  };
+
+  const updateField = (key, val) => setEditedData(prev => ({ ...prev, [key]: val }));
+
+  const handleConfirm = () => {
+    const newSpk = {
+      id: `SPK-${Date.now()}`,
+      nomorSpk: editedData.nomorSpk,
+      tanggalSpk: editedData.tanggalSpk,
+      namaPerusahaan: editedData.namaPerusahaan,
+      alamatPerusahaan: editedData.alamatPerusahaan,
+      noTelp: editedData.noTelp,
+      suratPenawaran: editedData.suratPenawaran,
+      jenisPekerjaan: editedData.jenisPekerjaan,
+      nilaiKontrak: Number(editedData.nilaiKontrak),
+      jangkaWaktu: Number(editedData.jangkaWaktu),
+      catatan: editedData.catatan,
+      status: "aktif",
+      termins: [],
+    };
+    onConfirm(newSpk);
+  };
+
+  const overlay = {
+    position: "fixed", inset: 0, background: "rgba(26,23,20,0.6)",
+    backdropFilter: "blur(4px)", zIndex: 1000,
+    display: "flex", alignItems: "center", justifyContent: "center", padding: 16,
+  };
+
+  const modal = {
+    background: C.surface, borderRadius: 20, width: "100%", maxWidth: 560,
+    maxHeight: "90vh", overflowY: "auto", boxShadow: "0 24px 64px rgba(0,0,0,0.2)",
+    fontFamily: F.body,
+  };
+
+  const modalHeader = {
+    padding: "20px 24px 16px", borderBottom: `1px solid ${C.border}`,
+    display: "flex", justifyContent: "space-between", alignItems: "center",
+    position: "sticky", top: 0, background: C.surface, zIndex: 1,
+  };
+
+  const inp = {
+    width: "100%", border: `1px solid ${C.border}`, borderRadius: 8,
+    padding: "8px 12px", fontSize: 13, fontFamily: F.body, color: C.text,
+    background: C.bg, outline: "none", boxSizing: "border-box",
+  };
+
   return (
-    <Modal onClose={onClose}>
-      <MHdr title="Tambah SPK Baru" sub={'Step '+step+' dari 2'} onClose={onClose}/>
-      <div style={{height:4,background:'#F5F2ED',borderRadius:2,marginBottom:16,overflow:'hidden'}}><div style={{height:'100%',width:step===1?'50%':'100%',background:'#1A3A52',borderRadius:2,transition:'width 0.3s'}}/></div>
-      {step===1&&(
-        <div>
-          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:10}}>
-            <F label="No SPK" fid="id"/>
-            <F label="Tanggal SPK" fid="tanggal" type="date"/>
-            <div style={{gridColumn:'span 2'}}><F label="Nama Pekerjaan" fid="pekerjaan" placeholder="cth: Maintenance ATM Region Jakarta"/></div>
-            <F label="Client" fid="client" placeholder="cth: PT Bank Mandiri Tbk"/>
-            <F label="Nilai SPK (Rp)" fid="nilai" type="number" placeholder="50000000"/>
-            <F label="PIC" fid="pic" placeholder="Nama PIC"/>
-            <div><label style={ss.lbl}>Status Pekerjaan</label><select style={ss.inp} value={form.status_pekerjaan} onChange={e=>setForm(f=>({...f,status_pekerjaan:e.target.value}))}><option>On Progress</option><option>Selesai</option></select></div>
+    <div style={overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div style={modal}>
+        {/* Header */}
+        <div style={modalHeader}>
+          <div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: C.text, fontFamily: F.display }}>Upload Dokumen SPK</div>
+            <div style={{ fontSize: 12, color: C.textSecondary, marginTop: 2 }}>
+              {step === "upload" && "Upload foto atau PDF dokumen SPK"}
+              {step === "confirm-upload" && "File siap — klik Ekstrak untuk memproses"}
+              {step === "extracting" && "Mengekstrak data dengan AI..."}
+              {step === "preview" && "Periksa & konfirmasi data yang diekstrak"}
+              {step === "error" && "Terjadi kesalahan"}
+            </div>
           </div>
-          <div style={{display:'flex',gap:8,marginTop:8}}>
-            <button style={{...ss.btnO,flex:1,justifyContent:'center'}} onClick={onClose}>Batal</button>
-            <button style={{...ss.btnP,flex:1,justifyContent:'center',opacity:ok1?1:0.5}} onClick={()=>ok1&&setStep(2)}>Lanjut ke Termin</button>
-          </div>
+          <button onClick={onClose} style={{ background: C.surfaceAlt, border: "none", borderRadius: 8, padding: "6px 10px", cursor: "pointer", fontSize: 16, color: C.textSecondary }}>✕</button>
         </div>
-      )}
-      {step===2&&(
-        <div>
-          <div style={{display:'flex',justifyContent:'space-between',background:'#F5F2ED',borderRadius:8,padding:'10px 14px',marginBottom:12}}>
-            <div><div style={{fontSize:10,color:'#9B948D'}}>Nilai SPK</div><div style={{fontSize:16,fontWeight:700}}>{fmt(num)}</div></div>
-            <div style={{textAlign:'right'}}><div style={{fontSize:10,color:'#9B948D'}}>Total Termin</div><div style={{fontSize:16,fontWeight:700,color:Math.abs(totalPct-100)<0.5?'#2D6A4F':'#D97757'}}>{totalPct.toFixed(1)}% / 100%</div></div>
+
+        <div style={{ padding: "20px 24px" }}>
+          {/* STEP: upload / confirm-upload */}
+          {(step === "upload" || step === "confirm-upload") && (
+            <div>
+              <div
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={handleDrop}
+                onClick={() => fileRef.current?.click()}
+                style={{
+                  border: `2px dashed ${dragOver ? C.coral : C.border}`,
+                  borderRadius: 12, padding: "32px 24px", textAlign: "center",
+                  cursor: "pointer", background: dragOver ? "#FDF0EB" : C.surfaceAlt,
+                  transition: "all 0.2s",
+                }}
+              >
+                <div style={{ fontSize: 36, marginBottom: 10 }}>📄</div>
+                <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 4 }}>
+                  {file ? file.name : "Drag & drop file SPK di sini"}
+                </div>
+                <div style={{ fontSize: 12, color: C.textSecondary }}>
+                  {file ? `${(file.size / 1024).toFixed(0)} KB · Klik untuk ganti` : "atau klik untuk pilih file · JPG, PNG, PDF"}
+                </div>
+                <input ref={fileRef} type="file" accept="image/*,application/pdf" style={{ display: "none" }} onChange={(e) => handleFile(e.target.files[0])} />
+              </div>
+
+              {preview && (
+                <div style={{ marginTop: 16, textAlign: "center" }}>
+                  <img src={preview} alt="preview" style={{ maxWidth: "100%", maxHeight: 200, borderRadius: 8, border: `1px solid ${C.border}` }} />
+                </div>
+              )}
+
+              {file && (
+                <button
+                  onClick={extractData}
+                  style={{
+                    marginTop: 20, width: "100%", padding: "12px", borderRadius: 10,
+                    background: C.navy, color: C.white, border: "none", cursor: "pointer",
+                    fontSize: 14, fontWeight: 600, fontFamily: F.body, letterSpacing: "0.02em",
+                  }}
+                >
+                  ✦ Ekstrak Data dengan AI
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* STEP: extracting */}
+          {step === "extracting" && (
+            <div style={{ textAlign: "center", padding: "40px 20px" }}>
+              <div style={{ fontSize: 48, marginBottom: 16, animation: "spin 1s linear infinite", display: "inline-block" }}>⚙️</div>
+              <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
+              <div style={{ fontSize: 16, fontWeight: 600, color: C.text, marginBottom: 8, fontFamily: F.display }}>Menganalisis Dokumen...</div>
+              <div style={{ fontSize: 13, color: C.textSecondary }}>AI sedang membaca dan mengekstrak data dari SPK kamu</div>
+              <div style={{ marginTop: 24, display: "flex", gap: 6, justifyContent: "center" }}>
+                {["Deteksi teks","Ekstrak field","Validasi data"].map((s, i) => (
+                  <div key={i} style={{ fontSize: 11, padding: "4px 10px", background: C.surfaceAlt, borderRadius: 20, color: C.textSecondary }}>{s}</div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* STEP: preview */}
+          {step === "preview" && editedData && (
+            <div>
+              <div style={{ background: "#E8F5EE", border: "1px solid #B8E0C8", borderRadius: 10, padding: "10px 14px", marginBottom: 20, fontSize: 13, color: C.green }}>
+                ✓ Data berhasil diekstrak. Periksa dan koreksi jika ada yang salah sebelum menyimpan.
+              </div>
+
+              {[
+                { label: "Nomor SPK", key: "nomorSpk", type: "text" },
+                { label: "Tanggal SPK", key: "tanggalSpk", type: "date" },
+                { label: "Nama Perusahaan", key: "namaPerusahaan", type: "text" },
+                { label: "Alamat", key: "alamatPerusahaan", type: "text" },
+                { label: "No. Telepon", key: "noTelp", type: "text" },
+                { label: "Surat Penawaran", key: "suratPenawaran", type: "text" },
+                { label: "Jenis Pekerjaan", key: "jenisPekerjaan", type: "text" },
+                { label: "Nilai Kontrak (Rp)", key: "nilaiKontrak", type: "number" },
+                { label: "Jangka Waktu (bulan)", key: "jangkaWaktu", type: "number" },
+                { label: "Catatan", key: "catatan", type: "text" },
+              ].map(({ label, key, type }) => (
+                <div key={key} style={{ marginBottom: 14 }}>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: C.textSecondary, marginBottom: 5, textTransform: "uppercase", letterSpacing: "0.06em" }}>{label}</div>
+                  <input
+                    type={type}
+                    value={editedData[key] || ""}
+                    onChange={(e) => updateField(key, type === "number" ? Number(e.target.value) : e.target.value)}
+                    style={inp}
+                  />
+                </div>
+              ))}
+
+              {/* Nilai preview */}
+              {editedData.nilaiKontrak > 0 && (
+                <div style={{ background: C.surfaceAlt, borderRadius: 10, padding: "12px 14px", marginBottom: 20 }}>
+                  <div style={{ fontSize: 11, color: C.textSecondary, marginBottom: 4 }}>Preview Nilai Kontrak</div>
+                  <div style={{ fontSize: 18, fontWeight: 700, color: C.navy, fontFamily: F.display }}>{fmt(editedData.nilaiKontrak)}</div>
+                </div>
+              )}
+
+              <div style={{ display: "flex", gap: 10 }}>
+                <button
+                  onClick={() => setStep("upload")}
+                  style={{ flex: 1, padding: "11px", borderRadius: 10, background: C.surfaceAlt, color: C.text, border: `1px solid ${C.border}`, cursor: "pointer", fontSize: 13, fontWeight: 600, fontFamily: F.body }}
+                >
+                  ← Upload Ulang
+                </button>
+                <button
+                  onClick={handleConfirm}
+                  style={{ flex: 2, padding: "11px", borderRadius: 10, background: C.navy, color: C.white, border: "none", cursor: "pointer", fontSize: 13, fontWeight: 700, fontFamily: F.body }}
+                >
+                  ✓ Simpan SPK
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP: error */}
+          {step === "error" && (
+            <div style={{ textAlign: "center", padding: "24px 0" }}>
+              <div style={{ fontSize: 40, marginBottom: 12 }}>⚠️</div>
+              <div style={{ fontSize: 15, fontWeight: 600, color: C.text, marginBottom: 8 }}>Ekstraksi Gagal</div>
+              <div style={{ fontSize: 13, color: C.textSecondary, marginBottom: 24 }}>{errorMsg}</div>
+              <button
+                onClick={() => { setStep("upload"); setFile(null); setPreview(null); setErrorMsg(""); }}
+                style={{ padding: "10px 24px", borderRadius: 10, background: C.navy, color: C.white, border: "none", cursor: "pointer", fontSize: 13, fontWeight: 600, fontFamily: F.body }}
+              >
+                Coba Lagi
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ─── SPK DETAIL MODAL ─────────────────────────────────────────────────────────
+const SPKDetailModal = ({ spk, onClose, onUpdateTermin }) => {
+  const overlay = { position: "fixed", inset: 0, background: "rgba(26,23,20,0.55)", backdropFilter: "blur(4px)", zIndex: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 };
+  const modal = { background: C.surface, borderRadius: 20, width: "100%", maxWidth: 500, maxHeight: "88vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)", fontFamily: F.body };
+
+  const totalPaid = spk.termins.filter(t => t.status === "paid").reduce((s, t) => s + t.nilai, 0);
+  const progress = spk.nilaiKontrak > 0 ? (totalPaid / spk.nilaiKontrak) * 100 : 0;
+
+  return (
+    <div style={overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div style={modal}>
+        <div style={{ padding: "20px 24px 16px", borderBottom: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", alignItems: "flex-start", position: "sticky", top: 0, background: C.surface }}>
+          <div>
+            <div style={{ fontSize: 11, color: C.coral, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 4 }}>{spk.nomorSpk}</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: C.text, fontFamily: F.display, lineHeight: 1.3 }}>{spk.jenisPekerjaan}</div>
+            <div style={{ fontSize: 12, color: C.textSecondary, marginTop: 2 }}>{spk.namaPerusahaan}</div>
           </div>
-          <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:12}}>
-            {[['lump','100% Lump Sum'],['3070','DP 30 + Lunas 70'],['304030','30 / 40 / 30']].map(([k,l])=>(
-              <button key={k} onClick={()=>preset(k)} style={{padding:'5px 10px',fontSize:11,border:'1px solid #D4CEC5',borderRadius:6,background:'white',cursor:'pointer'}}>{l}</button>
+          <button onClick={onClose} style={{ background: C.surfaceAlt, border: "none", borderRadius: 8, padding: "6px 10px", cursor: "pointer", fontSize: 16, color: C.textSecondary, marginLeft: 12 }}>✕</button>
+        </div>
+
+        <div style={{ padding: "20px 24px" }}>
+          {/* Summary */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 20 }}>
+            {[
+              ["Nilai Kontrak", fmt(spk.nilaiKontrak), C.navy],
+              ["Sudah Lunas", fmtS(totalPaid), C.green],
+              ["Tanggal SPK", fmtDate(spk.tanggalSpk), C.text],
+              ["Jangka Waktu", `${spk.jangkaWaktu} bulan`, C.text],
+            ].map(([l, v, col]) => (
+              <div key={l} style={{ background: C.surfaceAlt, borderRadius: 10, padding: "12px 14px" }}>
+                <div style={{ fontSize: 10, color: C.textTertiary, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>{l}</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: col }}>{v}</div>
+              </div>
             ))}
           </div>
-          {termin.map((t,i)=>(
-            <div key={t.id} style={{background:'#F5F2ED',border:'1px solid #E8E3DB',borderRadius:8,padding:10,marginBottom:8}}>
-              <div style={{display:'flex',alignItems:'center',gap:8}}>
-                <div style={{width:22,height:22,borderRadius:'50%',background:'#1A3A52',color:'white',display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:700,flexShrink:0}}>{i+1}</div>
-                <div style={{flex:1,display:'grid',gridTemplateColumns:'2fr 1fr 2fr',gap:6}}>
-                  <div><div style={{fontSize:10,color:'#9B948D',marginBottom:2}}>Deskripsi</div><input style={{...ss.inp,padding:'5px 8px',fontSize:12}} placeholder="cth: DP 30%" value={t.deskripsi} onChange={e=>updT(i,'deskripsi',e.target.value)}/></div>
-                  <div><div style={{fontSize:10,color:'#9B948D',marginBottom:2}}>Persen (%)</div><input type="number" style={{...ss.inp,padding:'5px 8px',fontSize:12}} value={t.persen} onChange={e=>updT(i,'persen',e.target.value)}/></div>
-                  <div><div style={{fontSize:10,color:'#9B948D',marginBottom:2}}>Jadwal Invoice</div><input type="date" style={{...ss.inp,padding:'5px 8px',fontSize:12}} value={t.tanggal_jadwal} onChange={e=>updT(i,'tanggal_jadwal',e.target.value)}/></div>
-                </div>
-                <div style={{textAlign:'right',flexShrink:0}}>
-                  <div style={{fontSize:10,color:'#9B948D'}}>Nilai</div>
-                  <div style={{fontSize:12,fontWeight:600}}>{fmtS(t.nilai)}</div>
-                  {termin.length>1&&<button onClick={()=>rmT(i)} style={{border:'none',background:'none',cursor:'pointer',color:'#D97757',fontSize:14,marginTop:2,display:'block'}}>x</button>}
-                </div>
+
+          {/* Progress bar */}
+          <div style={{ marginBottom: 20 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: C.textSecondary, marginBottom: 6 }}>
+              <span>Progress Pembayaran</span>
+              <span style={{ fontWeight: 600, color: C.green }}>{progress.toFixed(0)}%</span>
+            </div>
+            <div style={{ height: 8, background: C.surfaceAlt, borderRadius: 4, overflow: "hidden" }}>
+              <div style={{ height: "100%", width: `${progress}%`, background: C.green, borderRadius: 4, transition: "width 0.5s ease" }} />
+            </div>
+          </div>
+
+          {/* Termins */}
+          <div style={{ fontWeight: 700, fontSize: 13, color: C.text, marginBottom: 12 }}>Termin Pembayaran</div>
+          {spk.termins.length === 0 && (
+            <div style={{ textAlign: "center", padding: "20px", color: C.textSecondary, fontSize: 13 }}>Belum ada termin. Tambahkan termin pembayaran.</div>
+          )}
+          {spk.termins.map((t) => (
+            <div key={t.id} style={{ border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 14px", marginBottom: 10 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: C.text }}>{t.nama}</div>
+                <Badge status={t.status} />
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: C.navy, fontFamily: F.display, marginBottom: 6 }}>{fmt(t.nilai)}</div>
+              {t.tanggalInvoice && (
+                <div style={{ fontSize: 11, color: C.textSecondary }}>Invoice: {fmtDate(t.tanggalInvoice)}</div>
+              )}
+              {t.tanggalBayar && (
+                <div style={{ fontSize: 11, color: C.green }}>Dibayar: {fmtDate(t.tanggalBayar)}</div>
+              )}
+              {/* Quick status change */}
+              <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                {t.status === "unbilled" && (
+                  <button onClick={() => onUpdateTermin(spk.id, t.id, { status: "unpaid", tanggalInvoice: new Date().toISOString().split("T")[0] })} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 6, background: "#EEEDF9", color: C.purple, border: "none", cursor: "pointer", fontFamily: F.body, fontWeight: 600 }}>
+                    + Buat Invoice
+                  </button>
+                )}
+                {t.status === "unpaid" && (
+                  <button onClick={() => onUpdateTermin(spk.id, t.id, { status: "paid", tanggalBayar: new Date().toISOString().split("T")[0] })} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 6, background: "#E8F5EE", color: C.green, border: "none", cursor: "pointer", fontFamily: F.body, fontWeight: 600 }}>
+                    ✓ Tandai Lunas
+                  </button>
+                )}
               </div>
             </div>
           ))}
-          <button onClick={addT} style={{width:'100%',padding:8,marginBottom:10,border:'1.5px dashed #D4CEC5',borderRadius:8,background:'transparent',cursor:'pointer',fontSize:12,color:'#6B6560'}}>+ Tambah Termin</button>
-          {Math.abs(totalPct-100)>=0.5&&<div style={{background:'#FEF0E8',border:'1px solid #F4C5A3',borderRadius:8,padding:'10px 14px',marginBottom:12,fontSize:12,color:'#7A3614'}}>Total persentase harus 100% (saat ini {totalPct.toFixed(1)}%)</div>}
-          <div style={{display:'flex',gap:8}}>
-            <button style={ss.btnO} onClick={()=>setStep(1)}>Kembali</button>
-            <button style={{...ss.btnP,flex:1,justifyContent:'center',opacity:ok2?1:0.4,cursor:ok2?'pointer':'not-allowed'}} onClick={()=>ok2&&save()}>Simpan SPK</button>
-          </div>
+
+          {spk.catatan && (
+            <div style={{ marginTop: 16, background: "#FFFBF0", border: "1px solid #F0D98A", borderRadius: 10, padding: "10px 14px" }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: C.gold, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.06em" }}>Catatan</div>
+              <div style={{ fontSize: 12, color: C.text }}>{spk.catatan}</div>
+            </div>
+          )}
         </div>
-      )}
-    </Modal>
+      </div>
+    </div>
   );
-}
+};
 
+// ─── MAIN APP ─────────────────────────────────────────────────────────────────
 export default function App() {
-  const [data,setData]=useState(JSON.parse(JSON.stringify(INIT)));
-  const [tab,setTab]=useState('dashboard');
-  const [search,setSearch]=useState('');
-  const [filter,setFilter]=useState('all');
-  const [detailId,setDetailId]=useState(null);
-  const [updateKey,setUpdateKey]=useState(null);
-  const [showAdd,setShowAdd]=useState(false);
-  const [aiDone,setAiDone]=useState(false);
-  const [aiLoad,setAiLoad]=useState(false);
+  const [tab, setTab] = useState("dashboard");
+  const [spks, setSpks] = useState(SAMPLE_SPKS);
+  const [showUpload, setShowUpload] = useState(false);
+  const [selectedSPK, setSelectedSPK] = useState(null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [toast, setToast] = useState(null);
 
-  const stats=useMemo(()=>{
-    const allT=data.flatMap(s=>s.termin);
-    const ubT=data.flatMap(s=>s.status_pekerjaan==='Selesai'?s.termin.filter(t=>!t.tanggal_invoice):[]);
-    const upT=allT.filter(t=>t.tanggal_invoice&&!t.tanggal_bayar);
-    const pT=allT.filter(t=>t.tanggal_bayar);
-    return{total:data.reduce((s,d)=>s+d.nilai,0),count:data.length,tCount:allT.length,
-      ubVal:ubT.reduce((s,t)=>s+t.nilai,0),ubCnt:ubT.length,
-      upVal:upT.reduce((s,t)=>s+t.nilai,0),upCnt:upT.length,
-      pVal:pT.reduce((s,t)=>s+t.nilai,0),pCnt:pT.length};
-  },[data]);
+  const showToast = (msg, type = "success") => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3500);
+  };
 
-  const aiD=useMemo(()=>{
-    const crit=[],aging=[];
-    data.forEach(spk=>spk.termin.forEach(t=>{
-      if(spk.status_pekerjaan==='Selesai'&&!t.tanggal_invoice&&daysSince(t.tanggal_jadwal)>30)crit.push({spk,t});
-      if(t.tanggal_invoice&&!t.tanggal_bayar&&daysSince(t.tanggal_invoice)>30)aging.push({spk,t});
-    }));
-    return{crit,aging,cV:crit.reduce((s,x)=>s+x.t.nilai,0),aV:aging.reduce((s,x)=>s+x.t.nilai,0)};
-  },[data]);
+  const handleAddSPK = (newSpk) => {
+    setSpks(prev => [newSpk, ...prev]);
+    setShowUpload(false);
+    showToast(`SPK ${newSpk.nomorSpk} berhasil ditambahkan!`);
+    setTab("spk");
+  };
 
-  const filtered=useMemo(()=>data.filter(s=>{
-    const q=search.toLowerCase();
-    if(q&&!s.id.toLowerCase().includes(q)&&!s.pekerjaan.toLowerCase().includes(q)&&!s.client.toLowerCase().includes(q))return false;
-    const st=spkStatus(s);
-    if(filter==='unbilled')return st==='unbilled';if(filter==='unpaid')return st==='unpaid';
-    if(filter==='paid')return st==='lunas';if(filter==='progress')return st==='progress';
-    return true;
-  }),[data,search,filter]);
+  const handleUpdateTermin = (spkId, terminId, updates) => {
+    setSpks(prev => prev.map(s => s.id === spkId
+      ? { ...s, termins: s.termins.map(t => t.id === terminId ? { ...t, ...updates } : t) }
+      : s
+    ));
+  };
 
-  const updateT=(spkId,tId,upd)=>{setData(p=>p.map(s=>s.id!==spkId?s:{...s,termin:s.termin.map(t=>t.id!==tId?t:{...t,...upd})}));setUpdateKey(null);setDetailId(spkId);};
-  const addSPK=spk=>{setData(p=>[spk,...p]);setShowAdd(false);};
-  const runAI=()=>{if(aiDone)return;setAiLoad(true);setTimeout(()=>{setAiLoad(false);setAiDone(true);},2000);};
+  // Stats
+  const allTermins = spks.flatMap(s => s.termins);
+  const stats = {
+    total: spks.reduce((s, x) => s + x.nilaiKontrak, 0),
+    count: spks.length,
+    pVal: allTermins.filter(t => t.status === "paid").reduce((s, t) => s + t.nilai, 0),
+    pCnt: allTermins.filter(t => t.status === "paid").length,
+    ubVal: allTermins.filter(t => t.status === "unbilled").reduce((s, t) => s + t.nilai, 0),
+    ubCnt: allTermins.filter(t => t.status === "unbilled").length,
+    upVal: allTermins.filter(t => t.status === "unpaid").reduce((s, t) => s + t.nilai, 0),
+    upCnt: allTermins.filter(t => t.status === "unpaid").length,
+    terminCount: allTermins.length,
+  };
 
-  const dSPK=data.find(s=>s.id===detailId);
-  const uSPK=updateKey?data.find(s=>s.id===updateKey.spkId):null;
-  const uT=uSPK?uSPK.termin.find(t=>t.id===updateKey.terminId):null;
+  const filteredSPKs = spks.filter(s => {
+    const matchSearch = search === "" || s.nomorSpk.toLowerCase().includes(search.toLowerCase()) || s.namaPerusahaan.toLowerCase().includes(search.toLowerCase()) || s.jenisPekerjaan.toLowerCase().includes(search.toLowerCase());
+    const matchFilter = filter === "all" || s.termins.some(t => t.status === filter);
+    return matchSearch && matchFilter;
+  });
 
-  const navBtn=(id,label)=>(
-    <button style={{padding:'10px 18px',fontSize:13,fontWeight:tab===id?600:400,color:tab===id?'#1A1A1A':'#6B6560',border:'none',background:'transparent',cursor:'pointer',borderBottom:tab===id?'2px solid #1A3A52':'2px solid transparent',marginBottom:-1}} onClick={()=>setTab(id)}>
-      {label}{id==='ai'&&aiD.crit.length>0&&<span style={{marginLeft:6,background:'#D97757',color:'white',fontSize:10,fontWeight:700,padding:'1px 6px',borderRadius:10}}>{aiD.crit.length}</span>}
-    </button>
-  );
+  const S = {
+    app: { fontFamily: F.body, background: C.bg, minHeight: "100vh", maxWidth: 480, margin: "0 auto", position: "relative" },
+    header: { background: C.navy, padding: "20px 20px 0", position: "sticky", top: 0, zIndex: 100 },
+    headerTop: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
+    logo: { fontSize: 20, fontWeight: 700, color: C.white, fontFamily: F.display, letterSpacing: "-0.01em" },
+    logoSub: { fontSize: 10, color: "rgba(255,255,255,0.5)", letterSpacing: "0.1em", textTransform: "uppercase" },
+    uploadBtn: {
+      background: C.coral, color: C.white, border: "none", borderRadius: 10,
+      padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer",
+      fontFamily: F.body, display: "flex", alignItems: "center", gap: 6,
+    },
+    nav: { display: "flex", gap: 0 },
+    navBtn: (active) => ({
+      flex: 1, padding: "10px 0", background: "transparent", border: "none",
+      borderBottom: `2px solid ${active ? C.coral : "transparent"}`,
+      color: active ? C.white : "rgba(255,255,255,0.5)",
+      fontSize: 13, fontWeight: active ? 700 : 500, cursor: "pointer",
+      fontFamily: F.body, transition: "all 0.15s",
+    }),
+    content: { padding: "20px 16px", paddingBottom: 80 },
+    card: { background: C.surface, border: `1px solid ${C.border}`, borderRadius: 16, padding: "16px 18px", marginBottom: 12 },
+    statGrid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 16 },
+    statCard: (col) => ({ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: "14px 16px" }),
+    inp: { flex: 1, border: `1px solid ${C.border}`, borderRadius: 10, padding: "9px 12px", fontSize: 13, fontFamily: F.body, color: C.text, background: C.surface, outline: "none" },
+    select: { border: `1px solid ${C.border}`, borderRadius: 10, padding: "9px 12px", fontSize: 13, fontFamily: F.body, color: C.text, background: C.surface, outline: "none", cursor: "pointer" },
+  };
 
   return (
-    <div style={{minHeight:'100vh',background:'#FAF7F2',fontFamily:"'Plus Jakarta Sans','Segoe UI',Arial,sans-serif",color:'#1A1A1A'}}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');*{box-sizing:border-box}body{margin:0;background:#FAF7F2}@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}input:focus,select:focus{outline:2px solid #1A3A52;outline-offset:1px}`}</style>
-
-      <div style={{background:'#FFFFFF',borderBottom:'1px solid #E8E3DB',padding:'12px 24px',display:'flex',alignItems:'center',justifyContent:'space-between',position:'sticky',top:0,zIndex:50}}>
-        <div style={{display:'flex',alignItems:'center',gap:10}}>
-          <div style={{width:36,height:36,borderRadius:8,background:'#1A3A52',display:'flex',alignItems:'center',justifyContent:'center',color:'white',fontWeight:700,fontSize:18,fontFamily:'Georgia,serif'}}>S</div>
-          <div><div style={{fontSize:16,fontWeight:700,color:'#1A3A52'}}>SPKFlow</div><div style={{fontSize:11,color:'#9B948D',marginTop:-1}}>Vendor Operations OS</div></div>
+    <div style={S.app}>
+      {/* Toast */}
+      {toast && (
+        <div style={{
+          position: "fixed", top: 20, left: "50%", transform: "translateX(-50%)",
+          background: toast.type === "success" ? C.green : C.coral,
+          color: C.white, padding: "10px 20px", borderRadius: 30,
+          fontSize: 13, fontWeight: 600, zIndex: 2000, whiteSpace: "nowrap",
+          boxShadow: "0 8px 24px rgba(0,0,0,0.2)", fontFamily: F.body,
+        }}>
+          {toast.msg}
         </div>
-        <div style={{display:'flex',alignItems:'center',gap:8}}>
-          <div style={{width:30,height:30,borderRadius:'50%',background:'#F4C5A3',display:'flex',alignItems:'center',justifyContent:'center',fontSize:12,fontWeight:700,color:'#7A3614'}}>G</div>
-          <div><div style={{fontSize:13,fontWeight:600}}>Giovanni</div><div style={{fontSize:11,color:'#9B948D'}}>PT Mitra Solusi</div></div>
+      )}
+
+      {/* Header */}
+      <div style={S.header}>
+        <div style={S.headerTop}>
+          <div>
+            <div style={S.logo}>SPKFlow</div>
+            <div style={S.logoSub}>Vendor Operations OS</div>
+          </div>
+          <button style={S.uploadBtn} onClick={() => setShowUpload(true)}>
+            <span style={{ fontSize: 16 }}>+</span> Upload SPK
+          </button>
+        </div>
+        <div style={S.nav}>
+          {[["dashboard", "Dashboard"], ["spk", "Daftar SPK"]].map(([key, label]) => (
+            <button key={key} style={S.navBtn(tab === key)} onClick={() => setTab(key)}>{label}</button>
+          ))}
         </div>
       </div>
 
-      <div style={{background:'#FFFFFF',borderBottom:'1px solid #E8E3DB',display:'flex',padding:'0 24px'}}>
-        {navBtn('dashboard','Dashboard')}{navBtn('spk','Daftar SPK')}{navBtn('ai','AI Insights')}
-      </div>
-
-      <div style={{padding:24,maxWidth:1100,margin:'0 auto'}}>
-
-        {tab==='dashboard'&&(
+      <div style={S.content}>
+        {/* DASHBOARD */}
+        {tab === "dashboard" && (
           <div>
-            <div style={{background:'#FEF0E8',border:'1px solid #F4C5A3',borderRadius:12,padding:'16px 20px',marginBottom:16}}>
-              <div style={{fontSize:11,fontWeight:700,color:'#A04A1F',textTransform:'uppercase',letterSpacing:'0.05em',marginBottom:4}}>Revenue at Risk</div>
-              <div style={{fontSize:32,fontWeight:800,fontFamily:'Georgia,serif',color:'#7A3614'}}>{fmtS(stats.ubVal)}</div>
-              <div style={{fontSize:13,color:'#6B6560',marginTop:4,marginBottom:12}}>{stats.ubCnt} termin pembayaran belum di-invoice.{aiD.crit.length>0?' '+aiD.crit.length+' sudah overdue.':''}</div>
-              <button style={ss.btnC} onClick={()=>{setTab('ai');runAI();}}>Lihat AI Recommendations</button>
-            </div>
-            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:12,marginBottom:16}}>
-              {[['Sudah Lunas',stats.pVal,stats.pCnt+' termin','#2D6A4F'],['Belum Invoice',stats.ubVal,stats.ubCnt+' termin','#D97757'],['Invoice Belum Bayar',stats.upVal,stats.upCnt+' termin','#534AB7'],['Total Kontrak',stats.total,stats.count+' SPK','#1A3A52']].map(([l,v,s,col])=>(
-                <div key={l} style={{background:'#FFFFFF',border:'1px solid #E8E3DB',borderRadius:12,padding:'14px 16px'}}>
-                  <div style={{fontSize:11,color:'#6B6560',marginBottom:4}}>{l}</div>
-                  <div style={{fontSize:22,fontWeight:700,fontFamily:'Georgia,serif',color:col}}>{fmtS(v)}</div>
-                  <div style={{fontSize:11,color:'#9B948D',marginTop:2}}>{s}</div>
-                </div>
-              ))}
-            </div>
-            <div style={ss.card}>
-              <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',marginBottom:12}}>
-                <div><div style={{fontSize:14,fontWeight:700}}>Recovered Revenue Tracker</div><div style={{fontSize:11,color:'#6B6560',marginTop:2}}>90 hari terakhir</div></div>
-                <div style={{fontSize:20,fontWeight:700,fontFamily:'Georgia,serif',color:'#2D6A4F'}}>Rp 94,3jt</div>
-              </div>
-              {[['Unbilled SPK ditemukan & di-invoice','72%'],['Aging invoice di-collect','28%']].map(([l,w])=>(
-                <div key={l} style={{marginBottom:10}}>
-                  <div style={{fontSize:12,color:'#6B6560',marginBottom:4}}>{l}</div>
-                  <div style={{height:6,background:'#F5F2ED',borderRadius:3,overflow:'hidden'}}><div style={{height:'100%',width:w,background:'#2D6A4F',borderRadius:3}}/></div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {tab==='spk'&&(
-          <div>
-            <div style={{display:'flex',gap:8,marginBottom:14,flexWrap:'wrap'}}>
-              <div style={{flex:1,minWidth:160,position:'relative'}}>
-                <span style={{position:'absolute',left:10,top:'50%',transform:'translateY(-50%)',color:'#9B948D',fontSize:14}}>&#9906;</span>
-                <input style={{...ss.inp,paddingLeft:30}} placeholder="Cari SPK, pekerjaan, client..." value={search} onChange={e=>setSearch(e.target.value)}/>
-              </div>
-              <select style={{...ss.inp,width:'auto',minWidth:160}} value={filter} onChange={e=>setFilter(e.target.value)}>
-                <option value="all">Semua Status</option>
-                <option value="unbilled">Belum di-Invoice</option>
-                <option value="unpaid">Belum Dibayar</option>
-                <option value="paid">Sudah Lunas</option>
-                <option value="progress">On Progress</option>
-              </select>
-              <button style={ss.btnP} onClick={()=>setShowAdd(true)}>+ SPK Baru</button>
-            </div>
-            <div style={{background:'#FFFFFF',border:'1px solid #E8E3DB',borderRadius:12,overflow:'hidden'}}>
-              <div style={{overflowX:'auto'}}>
-                <table style={{width:'100%',borderCollapse:'collapse',tableLayout:'fixed',minWidth:580}}>
-                  <thead>
-                    <tr>{[['No SPK',110],['Pekerjaan',220],['Client',140],['Nilai',90],['Termin',80],['Status',110]].map(([h,w])=>(<th key={h} style={{textAlign:'left',padding:'10px 12px',fontSize:10,fontWeight:600,color:'#6B6560',textTransform:'uppercase',letterSpacing:'0.04em',background:'#F5F2ED',borderBottom:'1px solid #E8E3DB',width:w}}>{h}</th>))}</tr>
-                  </thead>
-                  <tbody>
-                    {filtered.length===0?<tr><td colSpan={6} style={{padding:32,textAlign:'center',color:'#9B948D',fontSize:13}}>Tidak ada SPK yang cocok.</td></tr>:
-                    filtered.map(s=>{
-                      const st=spkStatus(s);
-                      const isCrit=st==='unbilled'&&s.tanggal_selesai&&daysSince(s.tanggal_selesai)>30;
-                      const doneT=s.termin.filter(t=>t.tanggal_bayar).length;
-                      const bt={lunas:'success',unpaid:'warning',unbilled:isCrit?'danger':'warning',progress:'progress'}[st];
-                      const bl={lunas:'Lunas',unpaid:'Belum Bayar',unbilled:isCrit?'Overdue':'Belum Invoice',progress:'On Progress'}[st];
-                      const td={padding:'10px 12px',borderBottom:'1px solid #E8E3DB',fontSize:13,color:'#1A1A1A',verticalAlign:'middle',background:isCrit?'#FFF8F3':'transparent'};
-                      return (
-                        <tr key={s.id} onClick={()=>setDetailId(s.id)} style={{cursor:'pointer'}}
-                          onMouseEnter={e=>Array.from(e.currentTarget.cells).forEach(c=>c.style.background=isCrit?'#FEF0E8':'#F5F2ED')}
-                          onMouseLeave={e=>Array.from(e.currentTarget.cells).forEach(c=>c.style.background=isCrit?'#FFF8F3':'transparent')}>
-                          <td style={{...td,fontFamily:'monospace',fontSize:11,fontWeight:600,color:'#6B6560'}}>{isCrit&&<span style={{color:'#D97757',marginRight:5}}>&#9679;</span>}{s.id}</td>
-                          <td style={{...td,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{s.pekerjaan}</td>
-                          <td style={{...td,fontSize:11,color:'#6B6560',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{s.client}</td>
-                          <td style={{...td,textAlign:'right',fontFamily:'monospace',fontSize:11,fontWeight:600}}>{fmtS(s.nilai)}</td>
-                          <td style={{...td,textAlign:'center',fontSize:11}}>{doneT}/{s.termin.length}</td>
-                          <td style={{...td,textAlign:'center'}}><span style={ss.badge(bt)}>{bl}</span></td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div style={{fontSize:11,color:'#9B948D',marginTop:8,paddingLeft:4}}>Menampilkan {filtered.length} dari {data.length} SPK - Klik baris untuk detail</div>
-          </div>
-        )}
-
-        {tab==='ai'&&(
-          <div>
-            <div style={{background:'#1A3A52',borderRadius:12,padding:'16px 20px',marginBottom:16}}>
-              <div style={{fontSize:20,fontWeight:700,fontFamily:'Georgia,serif',color:'white',marginBottom:4}}>Revenue Recovery Engine</div>
-              <div style={{fontSize:13,color:'rgba(255,255,255,0.75)',marginBottom:12}}>AI menganalisis seluruh SPK dan mengidentifikasi prioritas action.</div>
-              {!aiDone&&!aiLoad&&<button style={{...ss.btnP,background:'white',color:'#1A3A52'}} onClick={runAI}>Run Analysis</button>}
-              {aiLoad&&<div style={{color:'rgba(255,255,255,0.8)',fontSize:13,display:'flex',alignItems:'center',gap:8}}><span style={{display:'inline-block',animation:'spin 1s linear infinite'}}>&#8635;</span> Menganalisa...</div>}
-              {aiDone&&<div style={{color:'rgba(255,255,255,0.8)',fontSize:13}}>Analisis selesai</div>}
-            </div>
-            {aiLoad&&[1,2,3].map(i=><div key={i} style={{height:100,borderRadius:10,marginBottom:10,background:'#F5F2ED'}}/>)}
-            {aiDone&&(
-              <div>
-                {aiD.crit.length>0&&(
-                  <div style={{background:'#FEF0E8',border:'1px solid #F4C5A3',borderRadius:12,padding:'14px 16px',marginBottom:12}}>
-                    <span style={{display:'inline-block',background:'#D97757',color:'white',fontSize:10,fontWeight:700,padding:'2px 8px',borderRadius:4,marginBottom:8}}>URGENT</span>
-                    <div style={{fontSize:15,fontWeight:700,color:'#7A3614',marginBottom:4}}>{aiD.crit.length} termin overdue jadwal invoice</div>
-                    <div style={{fontSize:12,color:'#6B6560',marginBottom:10}}>Total {fmtS(aiD.cV)} berisiko piutang macet</div>
-                    {aiD.crit.map(({spk,t})=>(
-                      <div key={t.id} style={{background:'#FFFFFF',border:'1px solid #E8E3DB',borderRadius:8,padding:'10px 12px',display:'flex',alignItems:'center',gap:10,marginBottom:6}}>
-                        <div style={{flex:1,minWidth:0}}>
-                          <div style={{fontSize:11,fontFamily:'monospace',color:'#6B6560'}}>{spk.id} <span style={{background:'#FEF0E8',color:'#A04A1F',fontSize:10,padding:'1px 6px',borderRadius:10,fontFamily:'sans-serif'}}>{daysSince(t.tanggal_jadwal)}h overdue</span></div>
-                          <div style={{fontSize:12,fontWeight:600,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',marginTop:2}}>{t.deskripsi} - {spk.pekerjaan}</div>
-                          <div style={{fontSize:11,color:'#9B948D'}}>{spk.client}</div>
-                        </div>
-                        <div style={{textAlign:'right',flexShrink:0}}>
-                          <div style={{fontSize:13,fontWeight:700,color:'#A04A1F'}}>{fmtS(t.nilai)}</div>
-                          <button style={{...ss.btnSm('coral'),marginTop:4}} onClick={()=>setUpdateKey({spkId:spk.id,terminId:t.id})}>+ Invoice</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {aiD.aging.length>0&&(
-                  <div style={{background:'#EDE9FB',border:'1px solid #C4B5F5',borderRadius:12,padding:'14px 16px',marginBottom:12}}>
-                    <span style={{display:'inline-block',background:'#534AB7',color:'white',fontSize:10,fontWeight:700,padding:'2px 8px',borderRadius:4,marginBottom:8}}>NEEDS ATTENTION</span>
-                    <div style={{fontSize:15,fontWeight:700,color:'#534AB7',marginBottom:4}}>{aiD.aging.length} invoice menunggu bayar lebih dari 30 hari</div>
-                    <div style={{fontSize:12,color:'#6B6560',marginBottom:10}}>Total {fmtS(aiD.aV)}</div>
-                    {aiD.aging.map(({spk,t})=>(
-                      <div key={t.id} style={{background:'#FFFFFF',border:'1px solid #E8E3DB',borderRadius:8,padding:'10px 12px',display:'flex',alignItems:'center',gap:10,marginBottom:6}}>
-                        <div style={{flex:1,minWidth:0}}>
-                          <div style={{fontSize:11,fontFamily:'monospace',color:'#6B6560'}}>{spk.id} <span style={{background:'#EDE9FB',color:'#534AB7',fontSize:10,padding:'1px 6px',borderRadius:10,fontFamily:'sans-serif'}}>Invoice {daysSince(t.tanggal_invoice)}h lalu</span></div>
-                          <div style={{fontSize:12,fontWeight:600,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',marginTop:2}}>{t.deskripsi} - {spk.pekerjaan}</div>
-                          <div style={{fontSize:11,color:'#9B948D'}}>{spk.client}</div>
-                        </div>
-                        <div style={{textAlign:'right',flexShrink:0}}>
-                          <div style={{fontSize:13,fontWeight:700,color:'#534AB7'}}>{fmtS(t.nilai)}</div>
-                          <button style={{...ss.btnSm('outline'),marginTop:4}} onClick={()=>setUpdateKey({spkId:spk.id,terminId:t.id})}>Reminder</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <div style={ss.card}>
-                  <span style={{display:'inline-block',background:'#1A3A52',color:'white',fontSize:10,fontWeight:700,padding:'2px 8px',borderRadius:4,marginBottom:8}}>INSIGHT</span>
-                  <div style={{fontSize:14,fontWeight:700,marginBottom:4}}>PT Telkom Indonesia paling cepat bayar (rata-rata 18 hari)</div>
-                  <div style={{fontSize:12,color:'#6B6560'}}>PT Pertamina rata-rata 38 hari setelah invoice dikirim</div>
-                </div>
-                <div style={{...ss.card,display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-                  <div><div style={{fontSize:11,color:'#9B948D'}}>Estimated recovery 30 hari</div><div style={{fontSize:22,fontWeight:700,fontFamily:'Georgia,serif',color:'#2D6A4F'}}>{fmtS(aiD.cV+aiD.aV*0.6)}</div></div>
-                  <button style={ss.btnO}>Export Report</button>
-                </div>
+            {/* Alert */}
+            {stats.ubVal > 0 && (
+              <div style={{ background: `linear-gradient(135deg, ${C.coral} 0%, ${C.coralLight} 100%)`, borderRadius: 16, padding: "18px 20px", marginBottom: 16, color: C.white }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", opacity: 0.8, marginBottom: 4 }}>⚠ REVENUE AT RISK</div>
+                <div style={{ fontSize: 28, fontWeight: 700, fontFamily: F.display, marginBottom: 4 }}>{fmtS(stats.ubVal)}</div>
+                <div style={{ fontSize: 12, opacity: 0.85 }}>{stats.ubCnt} termin belum di-invoice. Segera buat invoice!</div>
               </div>
             )}
+
+            {/* Stat grid */}
+            <div style={S.statGrid}>
+              {[
+                ["Sudah Lunas", fmtS(stats.pVal), `${stats.pCnt} termin`, C.green],
+                ["Belum Invoice", fmtS(stats.ubVal), `${stats.ubCnt} termin`, C.coral],
+                ["Belum Dibayar", fmtS(stats.upVal), `${stats.upCnt} termin`, C.purple],
+                ["Total Kontrak", fmtS(stats.total), `${stats.count} SPK`, C.navy],
+              ].map(([label, val, sub, col]) => (
+                <div key={label} style={S.statCard(col)}>
+                  <div style={{ fontSize: 10, color: C.textSecondary, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>{label}</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, fontFamily: F.display, color: col }}>{val}</div>
+                  <div style={{ fontSize: 11, color: C.textTertiary, marginTop: 2 }}>{sub}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* SPK List preview */}
+            <div style={{ fontWeight: 700, fontSize: 13, color: C.text, marginBottom: 12 }}>SPK Aktif</div>
+            {spks.slice(0, 3).map(s => {
+              const unbilled = s.termins.filter(t => t.status === "unbilled").reduce((a, t) => a + t.nilai, 0);
+              return (
+                <div key={s.id} style={{ ...S.card, cursor: "pointer" }} onClick={() => { setSelectedSPK(s); }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                    <div style={{ fontSize: 11, color: C.coral, fontWeight: 700 }}>{s.nomorSpk}</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: C.navy, fontFamily: F.display }}>{fmtS(s.nilaiKontrak)}</div>
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 4 }}>{s.jenisPekerjaan}</div>
+                  <div style={{ fontSize: 11, color: C.textSecondary }}>{s.namaPerusahaan}</div>
+                  {unbilled > 0 && (
+                    <div style={{ marginTop: 8, fontSize: 11, color: C.coral, fontWeight: 600 }}>⚠ {fmtS(unbilled)} belum di-invoice</div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Upload CTA */}
+            <div
+              onClick={() => setShowUpload(true)}
+              style={{ border: `2px dashed ${C.border}`, borderRadius: 14, padding: "18px", textAlign: "center", cursor: "pointer", marginTop: 4 }}
+            >
+              <div style={{ fontSize: 20, marginBottom: 6 }}>📄</div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: C.text }}>Upload SPK Baru</div>
+              <div style={{ fontSize: 11, color: C.textSecondary, marginTop: 2 }}>Foto / PDF → AI ekstrak data otomatis</div>
+            </div>
+          </div>
+        )}
+
+        {/* SPK LIST */}
+        {tab === "spk" && (
+          <div>
+            <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+              <input style={{ ...S.inp }} placeholder="Cari SPK, perusahaan..." value={search} onChange={e => setSearch(e.target.value)} />
+              <select style={S.select} value={filter} onChange={e => setFilter(e.target.value)}>
+                <option value="all">Semua</option>
+                <option value="unbilled">Belum Invoice</option>
+                <option value="unpaid">Belum Bayar</option>
+                <option value="paid">Lunas</option>
+              </select>
+            </div>
+
+            {filteredSPKs.length === 0 && (
+              <div style={{ textAlign: "center", padding: "40px 20px", color: C.textSecondary }}>
+                <div style={{ fontSize: 32, marginBottom: 10 }}>🔍</div>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>Tidak ada SPK ditemukan</div>
+              </div>
+            )}
+
+            {filteredSPKs.map(s => {
+              const totalPaid = s.termins.filter(t => t.status === "paid").reduce((a, t) => a + t.nilai, 0);
+              const progress = s.nilaiKontrak > 0 ? (totalPaid / s.nilaiKontrak) * 100 : 0;
+              const hasIssue = s.termins.some(t => t.status === "unbilled" || t.status === "unpaid");
+
+              return (
+                <div key={s.id} style={{ ...S.card, cursor: "pointer", borderLeft: hasIssue ? `3px solid ${C.coral}` : `1px solid ${C.border}` }} onClick={() => setSelectedSPK(s)}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
+                    <div style={{ flex: 1, marginRight: 12 }}>
+                      <div style={{ fontSize: 11, color: C.coral, fontWeight: 700, marginBottom: 3 }}>{s.nomorSpk}</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: C.text, lineHeight: 1.3 }}>{s.jenisPekerjaan}</div>
+                      <div style={{ fontSize: 11, color: C.textSecondary, marginTop: 2 }}>{s.namaPerusahaan}</div>
+                    </div>
+                    <div style={{ textAlign: "right" }}>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: C.navy, fontFamily: F.display }}>{fmtS(s.nilaiKontrak)}</div>
+                      <div style={{ fontSize: 10, color: C.textTertiary, marginTop: 1 }}>{s.jangkaWaktu} bln</div>
+                    </div>
+                  </div>
+
+                  {/* Progress */}
+                  <div style={{ height: 4, background: C.surfaceAlt, borderRadius: 2, overflow: "hidden", marginBottom: 8 }}>
+                    <div style={{ height: "100%", width: `${progress}%`, background: C.green, borderRadius: 2 }} />
+                  </div>
+
+                  {/* Termin badges */}
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {s.termins.map(t => <Badge key={t.id} status={t.status} />)}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
 
-      {dSPK&&<DetailModal spk={dSPK} onClose={()=>setDetailId(null)} onUpdate={(sId,tId)=>{setDetailId(null);setUpdateKey({spkId:sId,terminId:tId});}}/>}
-      {updateKey&&uSPK&&uT&&<UpdateModal spk={uSPK} termin={uT} onClose={()=>setUpdateKey(null)} onSave={upd=>updateT(updateKey.spkId,updateKey.terminId,upd)}/>}
-      {showAdd&&<AddModal onClose={()=>setShowAdd(false)} onAdd={addSPK}/>}
+      {/* Modals */}
+      {showUpload && <UploadSPKModal onClose={() => setShowUpload(false)} onConfirm={handleAddSPK} />}
+      {selectedSPK && <SPKDetailModal spk={selectedSPK} onClose={() => setSelectedSPK(null)} onUpdateTermin={handleUpdateTermin} />}
     </div>
   );
 }
