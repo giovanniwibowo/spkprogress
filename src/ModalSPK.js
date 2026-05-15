@@ -43,35 +43,6 @@ export default function ModalSPK({ onClose, onSave }) {
 
   const handleNext = () => { if (validateStep1()) setStep(2); };
 
-  const handleSave = () => {
-    const id = 'SPK-' + Date.now();
-    const n = parseInt(form.totalTermin) || 1;
-    const tops = generateTOP(n);
-    const dppPerTermin = form.nominalSPK
-      ? Math.round((parseFloat(form.nominalSPK.replace(/\D/g, '')) / 1.11) / n)
-      : 0;
-
-    const termin = tops.map((top, i) => ({
-      id: 't' + (i + 1), no: i + 1,
-      deskripsi: `Termin ${i + 1} dari ${n}`,
-      top, tglJadwal: '',
-      nominalDPP: dppPerTermin,
-      invoice: null, faktur: null, payment: null,
-      status: 'Draft',
-    }));
-
-    const spk = {
-      ...form,
-      id,
-      nominalSPK: parseFloat(String(form.nominalSPK).replace(/\D/g, '')),
-      totalTermin: n,
-      talents: talents.filter(t => t.nama),
-      termin,
-    };
-    onSave(spk);
-    onClose();
-  };
-
   const inputStyle = (key) => errors[key] ? { borderColor: 'var(--red)' } : {};
 
   return (
