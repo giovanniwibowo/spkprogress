@@ -9,9 +9,16 @@
     "xlsx": "^0.18.5"
   },
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test"
+  "start": "react-scripts start",
+  "build": "react-scripts build",
+  "test": "react-scripts test"
+},
+"eslintConfig": {
+  "extends": ["react-app"],
+  "rules": {
+    "no-unused-vars": "warn"
+  }
+},
   },
   "eslintConfig": { "extends": ["react-app"] },
   "browserslist": {
