@@ -1,84 +1,49 @@
-# SPKProgress v2.0
+# SPKProgress v2.1
 
-Aplikasi manajemen **SPK, Invoice, Faktur Pajak & Piutang** berbasis React.
-Dibangun sesuai SRS v2.0 — siap deploy ke GitHub + Vercel.
+Sistem Manajemen SPK, Invoice & Piutang untuk perusahaan vendor/IT services.
 
----
+## ✨ Fitur Baru v2.1
 
-## Fitur Lengkap
-
-| Fitur | Keterangan |
-|-------|-----------|
-| Pre-SPK Flow | Talent onboard tanpa SPK formal — status Draft & Menunggu SPK |
-| Edit SPK & Invoice | Edit dengan audit trail & alasan perubahan wajib |
-| User Access (RBAC) | 3 role: Admin, Sales, Finance — akses berbeda tiap role |
-| Upload File | Import data SPK/Invoice via Excel + download template berisi contoh |
-| Export Excel | Export Daftar SPK, Invoice, dan Aging Piutang ke .xlsx |
-| Dashboard Journey | Pipeline visual 6 tahap: Pre-SPK sampai Done Payment, klikable |
-| Aging Piutang | Monitor umur piutang real-time dengan kode warna & bucket filter |
-| Kalkulasi Pajak | DPP, VAT 11%, PPh23 2%, Fee AE 1% — semua otomatis |
-
----
+- **Billing Plan**: Finance/Admin bisa set jadwal rencana pengiriman invoice per termin → dashboard otomatis tampilkan forecast tagihan bulan ini & bulan depan
+- **Invoice At-Risk Alerts**: 3 fase highlight — 🟡 Upcoming (7 hari), 🟠 Due Today, 🔴 Overdue (beserta hari keterlambatan) — muncul di Dashboard, Daftar SPK, Detail SPK, dan notifikasi lonceng navbar
+- **Masa Berlaku Faktur Pajak**: Indikator real-time sisa hari berlaku faktur (aturan: expired tanggal 10 bulan berikutnya). Color-coded: Hijau → Kuning → Oranye → Merah
 
 ## Deploy ke GitHub + Vercel
 
-### Langkah 1 — Buat Repo di GitHub
+### Cara upload ke repo existing (github.dev)
 
-1. Buka github.com -> klik New repository
-2. Nama repo: spkprogress
-3. JANGAN centang "Add README" (sudah ada)
-4. Klik Create repository
+1. Buka `github.dev/<username>/<repo>` (tekan `.` di halaman GitHub repo)
+2. Di Explorer panel, **upload** semua file dari zip ini ke posisi yang sama
+3. Untuk replace file: drag & drop dari file explorer komputer ke panel GitHub
+4. File yang perlu diupdate:
+   - `src/App.jsx` ← replace
+   - `src/constants.js` ← replace
+   - `src/utils.js` ← replace
+   - `src/index.js` ← replace
+   - `src/index.css` ← replace
+   - `src/components/UI.jsx` ← replace
+   - `src/components/Login.jsx` ← replace
+   - `src/components/Dashboard.jsx` ← replace
+   - `src/components/ListSPK.jsx` ← replace
+   - `src/components/ModalSPK.jsx` ← replace
+   - `src/components/ModalInvoice.jsx` ← replace
+   - `src/components/ModalDetail.jsx` ← replace
+   - `src/components/AgingPiutang.jsx` ← replace
+   - `src/components/UserManagement.jsx` ← replace
+   - `src/components/BillingPlanModal.jsx` ← **FILE BARU**
+   - `src/components/AtRiskPanel.jsx` ← **FILE BARU**
+   - `package.json` ← replace (ditambah tailwindcss)
+   - `tailwind.config.js` ← **FILE BARU**
+   - `postcss.config.js` ← **FILE BARU**
+5. Commit changes → Vercel auto-rebuild
 
-### Langkah 2 — Upload ke GitHub (cara browser)
-
-1. Di halaman repo kosong, klik "uploading an existing file"
-2. Drag & drop seluruh ISI folder ini (bukan foldernya sendiri)
-   Yang ter-upload harus langsung: package.json, public/, src/, dll
-3. Tulis commit message: feat: SPKProgress v2.0
-4. Klik Commit changes
-
-Atau via Git CLI:
-```bash
-cd spkprogress-github
-git init
-git add .
-git commit -m "feat: SPKProgress v2.0"
-git branch -M main
-git remote add origin https://github.com/USERNAME/spkprogress.git
-git push -u origin main
-```
-
-### Langkah 3 — Deploy ke Vercel
-
-1. Buka vercel.com -> Login dengan GitHub
-2. Klik Add New Project -> pilih repo spkprogress
-3. Framework Preset: Create React App (auto-detected)
-4. Build Command: npm run build
-5. Output Directory: build
-6. Klik Deploy -> tunggu 2 menit -> Live!
-
-### Update ke Versi Baru
-
-Setiap push ke GitHub otomatis trigger re-deploy di Vercel:
-```bash
-git add .
-git commit -m "fix: perbaikan X"
-git push
-```
-
----
-
-## Jalankan Lokal
+### Jalankan lokal
 
 ```bash
 npm install
 npm start
 # Buka http://localhost:3000
 ```
-
-Node.js versi 16+ diperlukan.
-
----
 
 ## Akun Demo
 
@@ -89,35 +54,32 @@ Node.js versi 16+ diperlukan.
 | Sales 2 | rina@spkprogress.id      | sales456     |
 | Finance | finance@spkprogress.id   | finance123   |
 
-Data disimpan di localStorage browser.
-
----
-
-## Struktur Folder
+## Struktur File
 
 ```
 src/
-├── App.jsx              # Root: auth, routing, navbar, toast
-├── index.js             # React entry point
-├── index.css            # Global styles & CSS variables (dark theme)
-├── constants.js         # Status enums, colors, JOURNEY, seed data
-├── utils.js             # Tax calc, localStorage, Excel export/import/template
+├── App.jsx                    # Root: auth, navbar, routing, at-risk bell
+├── index.js / index.css
+├── constants.js               # Status enums, colors, billing plan, at-risk, faktur urgency
+├── utils.js                   # Tax calc, billing plan helpers, faktur expiry, at-risk logic, xlsx
 └── components/
-    ├── UI.jsx           # Komponen reusable: Btn, Modal, Input, Badge, Toast
-    ├── Login.jsx        # Halaman login + demo account shortcuts
-    ├── Dashboard.jsx    # Pipeline journey + summary cards + aging chart
-    ├── ListSPK.jsx      # Daftar SPK: filter, search, upload, export, aksi
-    ├── ModalSPK.jsx     # Form tambah/edit SPK (Pre-SPK aware, field locking)
-    ├── ModalInvoice.jsx # Form: tambah invoice, edit invoice, faktur, payment
-    ├── AgingPiutang.jsx # Tabel aging + bucket filter + export
-    └── UserManagement.jsx # CRUD user (Admin only)
+    ├── UI.jsx                 # Shared components: Btn, Modal, FakturExpiryBadge, AtRiskBadge
+    ├── Login.jsx
+    ├── Dashboard.jsx          # Pipeline + summary + at-risk card + billing forecast
+    ├── ListSPK.jsx            # Daftar SPK dengan at-risk badges + filter
+    ├── ModalSPK.jsx           # Form tambah/edit SPK
+    ├── ModalInvoice.jsx       # Invoice + Faktur (dengan expiry indicator) + Payment
+    ├── ModalDetail.jsx        # Detail SPK: tab Invoice, Billing Plan, Info, Audit
+    ├── BillingPlanModal.jsx   # ★ BARU: kelola entri billing plan
+    ├── AtRiskPanel.jsx        # ★ BARU: panel notifikasi at-risk
+    ├── AgingPiutang.jsx       # Aging piutang + faktur expiry
+    └── UserManagement.jsx
 ```
-
----
 
 ## Riwayat Versi
 
-| Versi | Tanggal | Perubahan |
-|-------|---------|-----------|
-| 1.0 | Q1 2026 | SPK, Invoice, Faktur Pajak, Pembayaran, Dashboard, Aging |
-| 2.0 | Mei 2026 | Pre-SPK Flow, Edit + Audit Trail, RBAC, Upload/Template, Export Excel, Dashboard Journey |
+| Versi | Perubahan |
+|-------|-----------|
+| 1.0 | SPK, Invoice, Faktur, Pembayaran, Dashboard, Aging |
+| 2.0 | Pre-SPK Flow, Edit+Audit, RBAC, Upload/Template, Export Excel, Dashboard Journey |
+| 2.1 | Billing Plan, Invoice At-Risk Alerts, Masa Berlaku Faktur Pajak |

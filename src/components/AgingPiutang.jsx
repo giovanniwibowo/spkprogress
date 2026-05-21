@@ -1,113 +1,108 @@
-import React, { useState, useMemo } from 'react';
-import { INV_STATUS, INV_COLOR, AGE_COLOR } from '../constants';
-import { fmtRp, fmtDate, diffDays, ageLabel, calcPajak, exportInvoice } from '../utils';
-import { Badge, Btn, Empty } from './UI';
+import React, { useMemo, useState } from 'react';
+import { Btn } from './UI';
+import { diffDays, getAgingBucket, exportAgingToExcel, getFakturExpiryLabel } from '../utils';
+import { FakturExpiryBadge } from './UI';
 
-export default function AgingPiutang({ spkList, currentUser }) {
+export default function AgingPiutang({ spks, currentUser }) {
   const [filterBucket, setFilterBucket] = useState('');
 
   const rows = useMemo(() => {
-    const list = currentUser.role === 'Sales'
-      ? spkList.filter(s => s.namaSales === currentUser.nama)
-      : spkList;
-    const r = [];
-    list.forEach(spk => {
-      (spk.invoices || []).filter(i => i.status !== INV_STATUS.DONE).forEach(inv => {
-        const age = diffDays(inv.deliveryDate) ?? 0;
-        const bucket = age <= 30 ? '0-30' : age <= 60 ? '31-60' : age <= 90 ? '61-90' : '>90';
-        const p = calcPajak(inv.nominalDPP);
-        r.push({ spk, inv, age, bucket, p });
+    const list = [];
+    spks.forEach(s => {
+      (s.invoices || []).filter(inv => inv.status !== 'Done Payment' && inv.deliveryDate).forEach(inv => {
+        const aging = diffDays(inv.deliveryDate);
+        const bucket = getAgingBucket(aging);
+        const expiryInfo = inv.faktur?.tanggalFaktur ? getFakturExpiryLabel(inv.faktur.tanggalFaktur) : null;
+        list.push({ spk: s, inv, aging, bucket, expiryInfo });
       });
     });
-    r.sort((a, b) => b.age - a.age);
-    return r;
-  }, [spkList, currentUser]);
+    return list.sort((a, b) => b.aging - a.aging);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+// eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spks]);
 
   const filtered = filterBucket ? rows.filter(r => r.bucket === filterBucket) : rows;
-  const total = filtered.reduce((a, r) => a + r.p.total, 0);
 
-  const buckets = [
-    { key: '0-30',  label: '0 – 30 hari',  color: '#22C55E' },
-    { key: '31-60', label: '31 – 60 hari', color: '#EAB308' },
-    { key: '61-90', label: '61 – 90 hari', color: '#F97316' },
-    { key: '>90',   label: '> 90 hari',    color: '#EF4444' },
-  ];
+  const buckets = ['0-30', '31-60', '61-90', '>90'];
+  const bucketColors = { '0-30': 'bg-green-100 text-green-800', '31-60': 'bg-yellow-100 text-yellow-800', '61-90': 'bg-orange-100 text-orange-800', '>90': 'bg-red-100 text-red-800' };
+
+  const totals = useMemo(() => {
+    const t = {};
+    buckets.forEach(b => t[b] = { count: 0, total: 0 });
+    rows.forEach(r => { t[r.bucket].count++; t[r.bucket].total += r.inv.totalInvoice || 0; });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
 
   return (
-    <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
-        <div>
-          <div style={{ fontSize: 18, fontWeight: 700 }}>Aging Piutang</div>
-          <div style={{ fontSize: 13, color: '#64748B' }}>Invoice yang belum lunas</div>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <Btn variant="ghost" size="sm" onClick={() => exportInvoice(spkList)}>⬇ Export Excel</Btn>
-        </div>
+    <div className="space-y-4">
+      {/* Summary buckets */}
+      <div className="grid grid-cols-4 gap-3">
+        {buckets.map(b => (
+          <button key={b} onClick={() => setFilterBucket(f => f === b ? '' : b)}
+            className={`rounded-2xl border p-4 text-center transition-all hover:shadow-md ${filterBucket === b ? 'ring-2 ring-blue-400' : ''} ${b === '0-30' ? 'bg-green-50 border-green-200' : b === '31-60' ? 'bg-yellow-50 border-yellow-200' : b === '61-90' ? 'bg-orange-50 border-orange-200' : 'bg-red-50 border-red-200'}`}>
+            <p className="text-2xl font-bold text-gray-800">{totals[b].count}</p>
+            <p className="text-xs text-gray-600 mt-0.5">{b} hari</p>
+            <p className="text-xs text-gray-500 mt-0.5">Rp {(totals[b].total / 1000000).toFixed(1)}jt</p>
+          </button>
+        ))}
       </div>
 
-      {/* Bucket filter chips */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-        <button onClick={() => setFilterBucket('')}
-          style={{ padding: '4px 12px', borderRadius: 99, background: !filterBucket ? '#3B82F6' : '#1E293B', color: !filterBucket ? '#fff' : '#94A3B8', border: '1px solid #334155', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>
-          Semua ({rows.length})
-        </button>
-        {buckets.map(b => {
-          const cnt = rows.filter(r => r.bucket === b.key).length;
-          return (
-            <button key={b.key} onClick={() => setFilterBucket(filterBucket === b.key ? '' : b.key)}
-              style={{ padding: '4px 12px', borderRadius: 99, background: filterBucket === b.key ? b.color : '#1E293B', color: filterBucket === b.key ? '#fff' : b.color, border: `1px solid ${b.color}55`, cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>
-              {b.label} ({cnt})
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Total */}
-      {filtered.length > 0 && (
-        <div style={{ background: '#1E293B', borderRadius: 10, padding: '10px 14px', marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: 13, color: '#64748B' }}>Total Outstanding ({filtered.length} invoice)</span>
-          <span style={{ fontSize: 16, fontWeight: 700, color: '#F97316' }}>{fmtRp(total)}</span>
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-gray-500">{filtered.length} invoice outstanding {filterBucket ? `(filter: ${filterBucket} hari)` : ''}</p>
+        <div className="flex gap-2">
+          {filterBucket && <Btn variant="outline" size="sm" onClick={() => setFilterBucket('')}>Reset Filter</Btn>}
+          <Btn variant="outline" size="sm" onClick={() => exportAgingToExcel(spks)}>📊 Export Aging</Btn>
         </div>
-      )}
+      </div>
 
       {/* Table */}
-      {filtered.length === 0 ? <Empty icon="✅" text="Tidak ada piutang outstanding" /> : (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '0 4px', fontSize: 12 }}>
-            <thead>
-              <tr style={{ color: '#64748B', textTransform: 'uppercase', letterSpacing: '.05em', fontSize: 10 }}>
-                {['Client', 'Invoice', 'Status', 'Nominal', 'Delivery', 'Umur', 'Faktur', 'Bucket'].map(h => (
-                  <th key={h} style={{ textAlign: 'left', padding: '6px 8px', fontWeight: 700 }}>{h}</th>
-                ))}
+      <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-gray-50 text-gray-600 text-xs">
+              <th className="px-4 py-3 text-left">Client / Invoice</th>
+              <th className="px-4 py-3 text-left">Sales</th>
+              <th className="px-4 py-3 text-left">Delivery Date</th>
+              <th className="px-4 py-3 text-left">Total Invoice</th>
+              <th className="px-4 py-3 text-left">Umur Piutang</th>
+              <th className="px-4 py-3 text-left">Faktur</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {filtered.length === 0 && (
+              <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">Tidak ada piutang outstanding</td></tr>
+            )}
+            {filtered.map(({ spk, inv, aging, bucket, expiryInfo }) => (
+              <tr key={inv.id} className="hover:bg-gray-50">
+                <td className="px-4 py-3">
+                  <p className="font-medium text-gray-800">{spk.namaClient}</p>
+                  <p className="text-xs text-gray-500">{inv.nomorInvoice} · Termin {inv.termin}</p>
+                </td>
+                <td className="px-4 py-3 text-gray-600">{spk.namaSales}</td>
+                <td className="px-4 py-3 text-gray-600">{inv.deliveryDate}</td>
+                <td className="px-4 py-3 font-medium">
+                  Rp {(inv.totalInvoice / 1000000).toFixed(2)}jt
+                </td>
+                <td className="px-4 py-3">
+                  <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${bucketColors[bucket]}`}>
+                    {aging} hari ({bucket})
+                  </span>
+                </td>
+                <td className="px-4 py-3 text-xs">
+                  {inv.faktur ? (
+                    <div className="space-y-1">
+                      <p className="text-gray-600">{inv.faktur.nomorFaktur}</p>
+                      <FakturExpiryBadge expiryInfo={expiryInfo} />
+                    </div>
+                  ) : (
+                    <span className="text-gray-400 italic">Belum ada faktur</span>
+                  )}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {filtered.map(({ spk, inv, age, bucket, p }) => {
-                const color = AGE_COLOR(age);
-                return (
-                  <tr key={inv.id} style={{ background: '#1E293B' }}>
-                    <td style={{ padding: '8px', borderRadius: '8px 0 0 8px' }}>
-                      <div style={{ fontWeight: 600, color: '#F1F5F9' }}>{spk.namaClient}</div>
-                      <div style={{ color: '#64748B' }}>{spk.namaSales}</div>
-                    </td>
-                    <td style={{ padding: '8px', color: '#94A3B8' }}>{inv.nomorInvoice || `Termin ${inv.terminKe}`}</td>
-                    <td style={{ padding: '8px' }}><Badge label={inv.status} color={INV_COLOR[inv.status]} /></td>
-                    <td style={{ padding: '8px', color: '#3B82F6', fontWeight: 600 }}>{fmtRp(p.total)}</td>
-                    <td style={{ padding: '8px', color: '#94A3B8' }}>{fmtDate(inv.deliveryDate)}</td>
-                    <td style={{ padding: '8px' }}>
-                      <span style={{ color, fontWeight: 700 }}>{ageLabel(age)}</span>
-                    </td>
-                    <td style={{ padding: '8px', color: '#94A3B8' }}>{inv.faktur ? inv.faktur.nomorFaktur : '—'}</td>
-                    <td style={{ padding: '8px', borderRadius: '0 8px 8px 0' }}>
-                      <span style={{ background: color + '22', color, padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 700, border: `1px solid ${color}44` }}>{bucket} hr</span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

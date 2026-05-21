@@ -1,135 +1,223 @@
 import React, { useMemo } from 'react';
-import { SPK_STATUS, INV_STATUS, JOURNEY, SPK_COLOR, INV_COLOR, AGE_COLOR } from '../constants';
-import { fmtRp, diffDays } from '../utils';
+import { JOURNEY_STAGES } from '../constants';
+import { formatRupiah, diffDays, getAgingBucket, getAllAtRiskEntries } from '../utils';
 
-export default function Dashboard({ spkList, currentUser, onJourneyClick }) {
-  const mySpk = currentUser.role === 'Sales'
-    ? spkList.filter(s => s.namaSales === currentUser.nama)
-    : spkList;
 
-  const allInv = useMemo(() => mySpk.flatMap(s => (s.invoices || []).map(inv => ({ ...inv, spkId: s.id, namaClient: s.namaClient }))), [mySpk]);
+export default function Dashboard({ spks, user, onNavigateSPK }) {
+  // ── Filter by role ──────────────────────────────────────────────────────────
+  const mySpks = useMemo(() => {
+    if (user.role === 'Sales') return spks.filter(s => s.namaSales === user.nama);
+    return spks;
+  }, [spks, user]);
 
-  // Summary cards
-  const totalNominal = mySpk.filter(s => s.statusSPK === SPK_STATUS.AKTIF).reduce((a, s) => a + (Number(s.nominalSPK) || 0), 0);
-  const totalPiutang = allInv.filter(i => i.status !== INV_STATUS.DONE).reduce((a, i) => {
-    const p = Number(i.nominalDPP) * 1.11;
-    return a + p;
-  }, 0);
-  const draftCount = mySpk.filter(s => s.statusSPK === SPK_STATUS.DRAFT || s.statusSPK === SPK_STATUS.MENUNGGU).length;
-  const doneCount = allInv.filter(i => i.status === INV_STATUS.DONE).length;
+  // ── Summary counts ──────────────────────────────────────────────────────────
+  const stats = useMemo(() => {
+    const aktif    = mySpks.filter(s => s.status === 'Aktif');
+    const pending  = mySpks.filter(s => s.status === 'Draft' || s.status === 'Menunggu SPK');
+    const allInv   = aktif.flatMap(s => s.invoices || []);
+    const outstanding = allInv.filter(i => i.status !== 'Done Payment');
+    const totalNilaiAktif  = aktif.reduce((sum, s) => sum + (s.nominalSPK || 0), 0);
+    const totalInvoiceSent = allInv.length;
+    const totalPiutang     = outstanding.reduce((sum, i) => sum + (i.totalInvoice || 0), 0);
+    const totalFeeAE       = allInv.reduce((sum, i) => sum + (i.payment?.statusFeeAE === 'In Progress' ? (i.payment?.feeAE || 0) : 0), 0);
+    return { aktif: aktif.length, pending: pending.length, totalNilaiAktif, totalInvoiceSent, totalPiutang, totalFeeAE };
+  }, [mySpks]);
 
-  // Journey counts
-  const journeyCounts = {
-    draft:    mySpk.filter(s => s.statusSPK === SPK_STATUS.DRAFT).length,
-    menunggu: mySpk.filter(s => s.statusSPK === SPK_STATUS.MENUNGGU).length,
-    aktif:    mySpk.filter(s => s.statusSPK === SPK_STATUS.AKTIF).length,
-    invoice:  allInv.filter(i => i.status === INV_STATUS.TERKIRIM).length,
-    faktur:   allInv.filter(i => i.status === INV_STATUS.FAKTUR).length,
-    done:     allInv.filter(i => i.status === INV_STATUS.DONE).length,
-  };
+  // ── At-Risk Summary ─────────────────────────────────────────────────────────
+  const atRiskEntries = useMemo(() => getAllAtRiskEntries(mySpks), [mySpks]);
+  const atRisk = useMemo(() => ({
+    overdue:  atRiskEntries.filter(e => e.risk.phase === 'Overdue').length,
+    dueToday: atRiskEntries.filter(e => e.risk.phase === 'Due Today').length,
+    upcoming: atRiskEntries.filter(e => e.risk.phase === 'Upcoming').length,
+  }), [atRiskEntries]);
 
-  // Aging buckets
-  const aging = { a: 0, b: 0, c: 0, d: 0 };
-  allInv.filter(i => i.status !== INV_STATUS.DONE).forEach(inv => {
-    const age = diffDays(inv.deliveryDate) ?? 0;
-    if (age <= 30) aging.a++;
-    else if (age <= 60) aging.b++;
-    else if (age <= 90) aging.c++;
-    else aging.d++;
-  });
-  const agingMax = Math.max(...Object.values(aging), 1);
+  const atRiskBorderColor = atRisk.overdue > 0 ? 'border-red-400' : atRisk.dueToday > 0 ? 'border-orange-400' : atRisk.upcoming > 0 ? 'border-yellow-400' : 'border-gray-200';
 
-  const cards = [
-    { label: 'Total Nilai SPK Aktif', value: fmtRp(totalNominal), color: '#3B82F6', icon: '📋' },
-    { label: 'Total Piutang Outstanding', value: fmtRp(totalPiutang), color: '#F97316', icon: '💰' },
-    { label: 'SPK Draft / Menunggu', value: draftCount, color: draftCount > 0 ? '#EAB308' : '#22C55E', icon: '⏳' },
-    { label: 'Invoice Lunas (Done)', value: doneCount, color: '#22C55E', icon: '✅' },
-  ];
+  // ── Billing Forecast ────────────────────────────────────────────────────────
+  const forecast = useMemo(() => {
+    const thisMonth  = [];
+    const nextMonth  = [];
+    const now = new Date();
+    const thisY = now.getFullYear(); const thisM = now.getMonth();
+    const nextM = thisM === 11 ? 0 : thisM + 1;
+    const nextY = thisM === 11 ? thisY + 1 : thisY;
+
+    mySpks.filter(s => s.status === 'Aktif').forEach(spk => {
+      (spk.billingPlan || []).forEach(entry => {
+        if (entry.status === 'Invoice Dibuat') return;
+        if (!entry.estimasiTanggal) return;
+        const d = new Date(entry.estimasiTanggal + 'T00:00:00');
+        if (d.getFullYear() === thisY && d.getMonth() === thisM) thisMonth.push({ spk, entry });
+        else if (d.getFullYear() === nextY && d.getMonth() === nextM) nextMonth.push({ spk, entry });
+      });
+    });
+    thisMonth.sort((a, b) => a.entry.estimasiTanggal.localeCompare(b.entry.estimasiTanggal));
+    nextMonth.sort((a, b) => a.entry.estimasiTanggal.localeCompare(b.entry.estimasiTanggal));
+
+    const totalThisMonth = thisMonth.reduce((s, e) => s + (e.entry.estimasiNominal || 0), 0);
+    const totalNextMonth = nextMonth.reduce((s, e) => s + (e.entry.estimasiNominal || 0), 0);
+    return { thisMonth, nextMonth, totalThisMonth, totalNextMonth };
+  }, [mySpks]);
+
+  // ── Journey pipeline counts ─────────────────────────────────────────────────
+  const journeyCounts = useMemo(() => {
+    const counts = {};
+    JOURNEY_STAGES.forEach(s => counts[s.id] = 0);
+    mySpks.forEach(spk => {
+      if (spk.status === 'Draft') counts.draft++;
+      else if (spk.status === 'Menunggu SPK') counts.menunggu++;
+      else if (spk.status === 'Aktif') {
+        const invs = spk.invoices || [];
+        const doneInvs = invs.filter(i => i.status === 'Done Payment');
+        const fakturInvs = invs.filter(i => i.status === 'Faktur Terkirim');
+        const terkirimInvs = invs.filter(i => i.status === 'Terkirim');
+        if (doneInvs.length > 0) counts.done += doneInvs.length;
+        if (fakturInvs.length > 0) counts.faktur += fakturInvs.length;
+        if (terkirimInvs.length > 0) counts.invoice += terkirimInvs.length;
+        counts.aktif++;
+      } else if (spk.status === 'Selesai') counts.done++;
+    });
+    return counts;
+  }, [mySpks]);
+
+  // ── Aging breakdown ─────────────────────────────────────────────────────────
+  const agingData = useMemo(() => {
+    const buckets = { '0-30': 0, '31-60': 0, '61-90': 0, '>90': 0 };
+    mySpks.forEach(s =>
+      (s.invoices || []).filter(i => i.status !== 'Done Payment' && i.deliveryDate).forEach(i => {
+        const days = diffDays(i.deliveryDate);
+        buckets[getAgingBucket(days)]++;
+      })
+    );
+    return buckets;
+  }, [mySpks]);
+
+  const agingColors = { '0-30': 'bg-green-500', '31-60': 'bg-yellow-500', '61-90': 'bg-orange-500', '>90': 'bg-red-500' };
+  const maxAging = Math.max(...Object.values(agingData), 1);
 
   return (
-    <div>
-      {/* Header */}
-      <div style={{ marginBottom: 20 }}>
-        <div style={{ fontSize: 18, fontWeight: 700 }}>Dashboard</div>
-        <div style={{ fontSize: 13, color: '#64748B' }}>
-          Selamat datang, <span style={{ color: '#F1F5F9', fontWeight: 600 }}>{currentUser.nama}</span>
-          {currentUser.role === 'Sales' && <span style={{ color: '#64748B' }}> — menampilkan data SPK milik Anda</span>}
-        </div>
+    <div className="space-y-6">
+      {/* ── Summary Cards ─────────────────────────────────────────────────── */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <SummaryCard icon="📋" label="SPK Aktif" value={stats.aktif} sub={formatRupiah(stats.totalNilaiAktif)} color="blue" />
+        <SummaryCard icon="⚠️" label="SPK Pending" value={stats.pending} sub="Draft / Menunggu SPK" color="yellow" />
+        <SummaryCard icon="📤" label="Invoice Terkirim" value={stats.totalInvoiceSent} sub={formatRupiah(stats.totalPiutang) + ' outstanding'} color="purple" />
+        <SummaryCard icon="💰" label="Fee AE Pending" value={formatRupiah(stats.totalFeeAE)} sub="belum dibayar" color="green" />
       </div>
 
-      {/* Summary cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 24 }}>
-        {cards.map(c => (
-          <div key={c.label} style={{
-            background: '#1E293B', borderRadius: 12, padding: '16px 18px',
-            border: `1px solid ${c.color}33`,
-          }}>
-            <div style={{ fontSize: 22, marginBottom: 6 }}>{c.icon}</div>
-            <div style={{ fontSize: 22, fontWeight: 700, color: c.color, marginBottom: 2 }}>{c.value}</div>
-            <div style={{ fontSize: 12, color: '#64748B' }}>{c.label}</div>
+      {/* ── At-Risk Card ──────────────────────────────────────────────────── */}
+      {(atRisk.overdue + atRisk.dueToday + atRisk.upcoming) > 0 && (
+        <div className={`bg-white rounded-2xl border-2 ${atRiskBorderColor} shadow-sm p-5`}>
+          <div className="flex items-center gap-2 mb-4">
+            <span className="text-lg">🚨</span>
+            <h3 className="font-semibold text-gray-800">Invoice At-Risk</h3>
+            <span className="text-xs text-gray-400 ml-auto">Dari Billing Plan</span>
           </div>
-        ))}
-      </div>
-
-      {/* Journey Pipeline */}
-      <div style={{ background: '#1E293B', borderRadius: 14, padding: 20, marginBottom: 20, border: '1px solid #334155' }}>
-        <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>Pipeline Journey</div>
-        <div style={{ fontSize: 12, color: '#64748B', marginBottom: 18 }}>Klik tahap untuk melihat daftar SPK/Invoice di tahap tersebut</div>
-
-        <div style={{ display: 'flex', alignItems: 'stretch', gap: 0, overflowX: 'auto' }}>
-          {JOURNEY.map((stage, idx) => {
-            const count = journeyCounts[stage.key];
-            const isLast = idx === JOURNEY.length - 1;
-            return (
-              <React.Fragment key={stage.key}>
-                <button onClick={() => onJourneyClick && onJourneyClick(stage.key)}
-                  style={{
-                    flex: 1, minWidth: 100, background: count > 0 ? stage.bg : '#0F172A',
-                    border: `1px solid ${count > 0 ? stage.color + '55' : '#1E293B'}`,
-                    borderRadius: 10, padding: '14px 10px', cursor: 'pointer',
-                    textAlign: 'center', transition: 'all .15s',
-                    opacity: count === 0 ? 0.5 : 1,
-                  }}>
-                  <div style={{ fontSize: 26, fontWeight: 700, color: stage.color, lineHeight: 1 }}>{count}</div>
-                  <div style={{ fontSize: 11, color: stage.color, fontWeight: 600, marginTop: 5, lineHeight: 1.3 }}>{stage.label}</div>
-                </button>
-                {!isLast && (
-                  <div style={{ display: 'flex', alignItems: 'center', padding: '0 4px' }}>
-                    <span style={{ color: '#334155', fontSize: 18 }}>›</span>
-                  </div>
-                )}
-              </React.Fragment>
-            );
-          })}
+          <div className="grid grid-cols-3 gap-3">
+            {[
+              { phase: 'Overdue',   count: atRisk.overdue,   icon: '🔴', color: 'bg-red-50 border-red-200' },
+              { phase: 'Due Today', count: atRisk.dueToday,  icon: '🟠', color: 'bg-orange-50 border-orange-200' },
+              { phase: 'Upcoming',  count: atRisk.upcoming,  icon: '🟡', color: 'bg-yellow-50 border-yellow-200' },
+            ].map(({ phase, count, icon, color }) => (
+              <div key={phase} className={`rounded-xl border p-3 text-center ${color}`}>
+                <div className="text-2xl font-bold text-gray-800">{count}</div>
+                <div className="text-xs text-gray-600 mt-0.5">{icon} {phase}</div>
+              </div>
+            ))}
+          </div>
+          {atRisk.overdue > 0 && (
+            <p className="text-xs text-red-600 mt-3 font-medium">⚠️ {atRisk.overdue} invoice melewati estimasi pengiriman. Segera tindak lanjuti!</p>
+          )}
         </div>
-      </div>
+      )}
 
-      {/* Aging bar chart */}
-      <div style={{ background: '#1E293B', borderRadius: 14, padding: 20, border: '1px solid #334155' }}>
-        <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 16 }}>Aging Piutang (invoice belum lunas)</div>
-        {[
-          { label: '0 – 30 hari', count: aging.a, color: '#22C55E' },
-          { label: '31 – 60 hari', count: aging.b, color: '#EAB308' },
-          { label: '61 – 90 hari', count: aging.c, color: '#F97316' },
-          { label: '> 90 hari',    count: aging.d, color: '#EF4444' },
-        ].map(row => (
-          <div key={row.label} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-            <div style={{ width: 100, fontSize: 12, color: '#94A3B8', flexShrink: 0 }}>{row.label}</div>
-            <div style={{ flex: 1, background: '#0F172A', borderRadius: 99, height: 10, overflow: 'hidden' }}>
-              <div style={{
-                width: `${(row.count / agingMax) * 100}%`, height: '100%',
-                background: row.color, borderRadius: 99, transition: 'width .5s ease',
-              }} />
+      {/* ── Journey Pipeline ──────────────────────────────────────────────── */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+        <h3 className="font-semibold text-gray-800 mb-4">Pipeline SPK</h3>
+        <div className="flex items-stretch gap-0 overflow-x-auto pb-2">
+          {JOURNEY_STAGES.map((stage, idx) => (
+            <div key={stage.id} className="flex items-center min-w-0">
+              <div className="flex flex-col items-center min-w-[90px] px-2">
+                <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg mb-1"
+                  style={{ backgroundColor: stage.bg, color: stage.color }}>
+                  {journeyCounts[stage.id] || 0}
+                </div>
+                <p className="text-xs text-gray-600 text-center leading-tight">{stage.label}</p>
+              </div>
+              {idx < JOURNEY_STAGES.length - 1 && (
+                <div className="text-gray-300 text-lg flex-shrink-0">›</div>
+              )}
             </div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: row.color, width: 24, textAlign: 'right' }}>{row.count}</div>
-          </div>
-        ))}
-        {allInv.filter(i => i.status !== INV_STATUS.DONE).length === 0 && (
-          <div style={{ textAlign: 'center', color: '#475569', fontSize: 13, padding: '12px 0' }}>
-            🎉 Tidak ada piutang outstanding
-          </div>
-        )}
+          ))}
+        </div>
       </div>
+
+      {/* ── Forecast Penagihan ────────────────────────────────────────────── */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+        <h3 className="font-semibold text-gray-800 mb-4">📅 Forecast Penagihan (Billing Plan)</h3>
+        <div className="grid grid-cols-2 gap-4">
+          {[
+            { label: 'Bulan Ini', items: forecast.thisMonth, total: forecast.totalThisMonth, color: 'blue' },
+            { label: 'Bulan Depan', items: forecast.nextMonth, total: forecast.totalNextMonth, color: 'indigo' },
+          ].map(({ label, items, total, color }) => (
+            <div key={label} className={`rounded-xl border border-${color}-100 bg-${color}-50 p-4`}>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-semibold text-gray-700">{label}</span>
+                <span className="text-sm font-bold text-gray-800">{formatRupiah(total)}</span>
+              </div>
+              {items.length === 0 ? (
+                <p className="text-xs text-gray-400">Tidak ada rencana tagihan</p>
+              ) : (
+                <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                  {items.map(({ spk, entry }) => (
+                    <div key={entry.id} className="bg-white rounded-lg px-3 py-2 text-xs border border-gray-100">
+                      <p className="font-medium text-gray-800 truncate">{spk.namaClient}</p>
+                      <p className="text-gray-500">Termin {entry.termin} · {entry.estimasiTanggal}
+                        {entry.estimasiNominal ? ` · ${formatRupiah(entry.estimasiNominal)}` : ''}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Aging Distribution ───────────────────────────────────────────── */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+        <h3 className="font-semibold text-gray-800 mb-4">Distribusi Aging Piutang</h3>
+        <div className="space-y-2">
+          {Object.entries(agingData).map(([bucket, count]) => (
+            <div key={bucket} className="flex items-center gap-3 text-sm">
+              <span className="w-16 text-xs text-gray-500 text-right">{bucket} hari</span>
+              <div className="flex-1 bg-gray-100 rounded-full h-5 overflow-hidden">
+                <div className={`h-full rounded-full ${agingColors[bucket]} transition-all`}
+                  style={{ width: `${(count / maxAging) * 100}%`, minWidth: count > 0 ? '2rem' : 0 }}>
+                </div>
+              </div>
+              <span className="w-6 text-xs font-semibold text-gray-700">{count}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SummaryCard({ icon, label, value, sub, color }) {
+  const colors = {
+    blue:   'bg-blue-50 border-blue-100',
+    yellow: 'bg-yellow-50 border-yellow-100',
+    purple: 'bg-purple-50 border-purple-100',
+    green:  'bg-green-50 border-green-100',
+  };
+  return (
+    <div className={`rounded-2xl border p-4 ${colors[color]}`}>
+      <div className="text-2xl mb-2">{icon}</div>
+      <p className="text-xs text-gray-500 font-medium">{label}</p>
+      <p className="text-xl font-bold text-gray-800 mt-0.5">{value}</p>
+      {sub && <p className="text-xs text-gray-400 mt-0.5 truncate">{sub}</p>}
     </div>
   );
 }

@@ -1,329 +1,185 @@
 import React, { useState, useMemo } from 'react';
-import { SPK_STATUS, SPK_COLOR, INV_STATUS, INV_COLOR } from '../constants';
-import { fmtRp, fmtDate, diffDays, ageLabel, calcPajak, parseUploadedFile, exportSPK, exportInvoice, downloadTemplateSPK, downloadTemplateInvoice } from '../utils';
-import { Badge, Btn, Empty, Modal, Input, Select, AutoField, SectionTitle, Grid, Textarea, ConfirmDialog, Toast } from './UI';
+import { Btn, AtRiskBadge } from './UI';
 import ModalSPK from './ModalSPK';
-import { ModalAddInvoice, ModalEditInvoice, ModalFaktur, ModalPayment } from './ModalInvoice';
+import ModalDetail from './ModalDetail';
+import { SPK_STATUS_COLOR } from '../constants';
+import { exportSPKsToExcel, downloadTemplateSPK, getSpkAtRiskSummary } from '../utils';
 
-export default function ListSPK({ spkList, onUpdate, currentUser, showToast }) {
+export default function ListSPK({ spks, onUpdateSPKs, currentUser, showToast }) {
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
-  const [expandedId, setExpandedId] = useState(null);
-  const [modal, setModal] = useState(null); // { type, spk, invoice }
-  const [confirm, setConfirm] = useState(null);
-  const [uploadPreview, setUploadPreview] = useState(null);
+  const [filterAtRisk, setFilterAtRisk] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+  const [editSPK, setEditSPK] = useState(null);
+  const [detailSPK, setDetailSPK] = useState(null);
 
-  const canEdit = (spk) => {
-    if (currentUser.role === 'Admin') return true;
-    if (currentUser.role === 'Sales') return spk.namaSales === currentUser.nama &&
-      (spk.statusSPK === SPK_STATUS.DRAFT || spk.statusSPK === SPK_STATUS.MENUNGGU);
-    if (currentUser.role === 'Finance') return spk.statusSPK !== SPK_STATUS.DIBATALKAN;
-    return false;
-  };
-  const canAddInvoice = (spk) => {
-    if (spk.statusSPK !== SPK_STATUS.AKTIF) return false;
-    return currentUser.role === 'Admin' || currentUser.role === 'Finance';
-  };
-  const canInvoiceAction = () => currentUser.role === 'Admin' || currentUser.role === 'Finance';
+  const canCreate = currentUser?.role === 'Admin' || currentUser?.role === 'Sales';
+  const canFinance = currentUser?.role === 'Admin' || currentUser?.role === 'Finance';
 
+  // Filter by role
+  const mySpks = useMemo(() => {
+    if (currentUser?.role === 'Sales') return spks.filter(s => s.namaSales === currentUser.nama);
+    return spks;
+  }, [spks, currentUser]);
+
+  // Apply filters
   const filtered = useMemo(() => {
-    let list = currentUser.role === 'Sales'
-      ? spkList.filter(s => s.namaSales === currentUser.nama)
-      : [...spkList];
+    let list = mySpks;
     if (search) {
       const q = search.toLowerCase();
-      list = list.filter(s => s.namaClient?.toLowerCase().includes(q) || s.nomorSPK?.toLowerCase().includes(q) || s.namaSales?.toLowerCase().includes(q));
+      list = list.filter(s =>
+        s.namaClient?.toLowerCase().includes(q) ||
+        s.nomorSPK?.toLowerCase().includes(q) ||
+        s.namaSales?.toLowerCase().includes(q) ||
+        (s.talents || []).some(t => t.nama?.toLowerCase().includes(q))
+      );
     }
-    if (filterStatus) list = list.filter(s => s.statusSPK === filterStatus);
+    if (filterStatus) list = list.filter(s => s.status === filterStatus);
+    if (filterAtRisk) {
+      list = list.filter(s => {
+        const sum = getSpkAtRiskSummary(s);
+        return sum.overdue + sum.dueToday + sum.upcoming > 0;
+      });
+    }
     return list;
-  }, [spkList, currentUser, search, filterStatus]);
+  }, [mySpks, search, filterStatus, filterAtRisk]);
 
-  // Handlers
-  const saveSPK = (data, reason) => {
-    onUpdate(prev => {
-      const idx = prev.findIndex(s => s.id === data.id);
-      if (idx >= 0) { const n = [...prev]; n[idx] = data; return n; }
-      return [...prev, data];
-    }, { type: 'SPK', id: data.id, action: data.id === modal?.spk?.id ? 'Edit' : 'Create', reason });
-    setModal(null);
-    showToast('SPK berhasil disimpan');
-  };
+  function handleSaveSPK(form) {
+    const exists = spks.some(s => s.id === form.id);
+    const updated = exists ? spks.map(s => s.id === form.id ? form : s) : [...spks, form];
+    onUpdateSPKs(updated);
+    setShowAdd(false);
+    setEditSPK(null);
+    showToast(exists ? 'SPK berhasil diperbarui' : 'SPK berhasil ditambahkan', 'success');
+  }
 
-  const saveInvoice = (spk, invData, reason) => {
-    onUpdate(prev => prev.map(s => s.id !== spk.id ? s : {
-      ...s, invoices: invData.id && s.invoices.find(i => i.id === invData.id)
-        ? s.invoices.map(i => i.id === invData.id ? invData : i)
-        : [...(s.invoices || []), invData],
-    }), { type: 'Invoice', id: invData.id, action: reason ? 'Edit' : 'Create', reason });
-    setModal(null);
-    showToast('Invoice berhasil disimpan');
-  };
+  function handleUpdateSPK(updatedSPK) {
+    const updated = spks.map(s => s.id === updatedSPK.id ? updatedSPK : s);
+    onUpdateSPKs(updated);
+    // refresh detailSPK
+    setDetailSPK(updatedSPK);
+  }
 
-  const saveFaktur = (spk, inv, fakturData) => {
-    onUpdate(prev => prev.map(s => s.id !== spk.id ? s : {
-      ...s, invoices: s.invoices.map(i => i.id !== inv.id ? i : { ...i, faktur: fakturData, status: INV_STATUS.FAKTUR }),
-    }));
-    setModal(null);
-    showToast('Faktur pajak berhasil dicatat');
-  };
+  function handleDelete(spk) {
+    if (spk.status !== 'Draft') { showToast('Hanya SPK berstatus Draft yang dapat dihapus', 'error'); return; }
+    if (!window.confirm(`Hapus SPK ${spk.namaClient}?`)) return;
+    onUpdateSPKs(spks.filter(s => s.id !== spk.id));
+    showToast('SPK dihapus', 'success');
+  }
 
-  const savePayment = (spk, inv, payData) => {
-    onUpdate(prev => prev.map(s => s.id !== spk.id ? s : {
-      ...s, invoices: s.invoices.map(i => i.id !== inv.id ? i : { ...i, payment: payData, status: INV_STATUS.DONE }),
-    }));
-    setModal(null);
-    showToast('Pembayaran berhasil dikonfirmasi');
-  };
+  function handleChangeStatus(spk, newStatus) {
+    const updated = spks.map(s => s.id === spk.id ? { ...s, status: newStatus } : s);
+    onUpdateSPKs(updated);
+    showToast(`Status SPK diubah ke ${newStatus}`, 'success');
+  }
 
-  const deleteSPK = (spk) => {
-    setConfirm({
-      title: 'Hapus SPK Draft',
-      message: `Yakin hapus SPK "${spk.namaClient}"? Aksi ini tidak dapat dibatalkan.`,
-      dangerous: true,
-      onConfirm: () => {
-        onUpdate(prev => prev.filter(s => s.id !== spk.id));
-        setConfirm(null);
-        showToast('SPK berhasil dihapus');
-      },
-    });
-  };
-
-  // Upload handler
-  const handleUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const rows = await parseUploadedFile(file);
-      setUploadPreview({ rows, file: file.name });
-    } catch (err) { showToast(String(err), 'error'); }
-    e.target.value = '';
-  };
-
-  const confirmImport = () => {
-    if (!uploadPreview) return;
-    let imported = 0;
-    const newSpk = uploadPreview.rows.map(row => {
-      const nama = row['Nama Client (*)'] || row['Nama Client'] || '';
-      if (!nama) return null;
-      imported++;
-      return {
-        id: Math.random().toString(36).slice(2),
-        namaClient: nama,
-        jenisClient: row['Jenis Client (*)'] || row['Jenis Client'] || '',
-        namaPIC: row['Nama PIC (*)'] || row['Nama PIC'] || '',
-        groupClient: row['Group Client'] || '',
-        alamatClient: row['Alamat Client'] || '',
-        namaSales: row['Nama Sales (*)'] || row['Nama Sales'] || (currentUser.role === 'Sales' ? currentUser.nama : ''),
-        nomorSPK: row['Nomor SPK'] || '',
-        judulSPK: row['Judul SPK'] || '',
-        nominalSPK: Number(String(row['Nominal SPK'] || '0').replace(/\D/g, '')) || 0,
-        jenisTagihan: row['Jenis Tagihan'] || '',
-        rekeningPembayaran: row['Rekening Pembayaran'] || '',
-        periodeSPK: row['Periode SPK'] || '',
-        tglTerbitSPK: row['Tgl Terbit SPK'] || '',
-        tglDiterimaSPK: row['Tgl Diterima SPK'] || '',
-        deskripsiPenagihan: row['Deskripsi Perencanaan'] || '',
-        statusSPK: row['Status SPK'] || SPK_STATUS.DRAFT,
-        talents: [{ id: Math.random().toString(36).slice(2), nama: row['Nama Talent 1 (*)'] || row['Nama Talent 1'] || '', onboard: row['Tgl Onboard Talent 1 (*)'] || row['Tgl Onboard Talent 1'] || '', offboard: '' }],
-        invoices: [],
-      };
-    }).filter(Boolean);
-    onUpdate(prev => [...prev, ...newSpk]);
-    setUploadPreview(null);
-    showToast(`${imported} SPK berhasil diimport`);
-  };
+  const statuses = ['Draft', 'Menunggu SPK', 'Aktif', 'Selesai', 'Dibatalkan'];
 
   return (
-    <div>
+    <div className="space-y-4">
       {/* Toolbar */}
-      <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 180 }}>
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Cari client, nomor SPK, sales..."
-            style={{ width: '100%', background: '#1E293B', border: '1px solid #334155', borderRadius: 8, padding: '7px 12px', color: '#F1F5F9', fontSize: 13, outline: 'none' }} />
-        </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <input value={search} onChange={e => setSearch(e.target.value)}
+          placeholder="Cari client, nomor SPK, sales..."
+          className="border border-gray-200 rounded-lg px-3 py-2 text-sm flex-1 min-w-[200px] focus:outline-none focus:ring-2 focus:ring-blue-300" />
+
         <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
-          style={{ background: '#1E293B', border: '1px solid #334155', borderRadius: 8, padding: '7px 12px', color: '#94A3B8', fontSize: 13, outline: 'none' }}>
+          className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300">
           <option value="">Semua Status</option>
-          {Object.values(SPK_STATUS).map(s => <option key={s} value={s}>{s}</option>)}
+          {statuses.map(s => <option key={s} value={s}>{s}</option>)}
         </select>
 
-        {/* Export & Upload group */}
-        <Btn variant="ghost" size="sm" onClick={() => exportSPK(filtered)}>⬇ Export SPK</Btn>
-        <Btn variant="ghost" size="sm" onClick={() => exportInvoice(filtered)}>⬇ Export Invoice</Btn>
-        <Btn variant="ghost" size="sm" onClick={downloadTemplateSPK}>📄 Template SPK</Btn>
-        {canInvoiceAction() && <Btn variant="ghost" size="sm" onClick={downloadTemplateInvoice}>📄 Template Invoice</Btn>}
-        <label style={{ cursor: 'pointer' }}>
-          <Btn variant="outline" size="sm" onClick={() => {}}>⬆ Upload SPK</Btn>
-          <input type="file" accept=".xlsx,.xls" onChange={handleUpload} style={{ display: 'none' }} />
-        </label>
+        <button onClick={() => setFilterAtRisk(v => !v)}
+          className={`text-sm px-3 py-2 rounded-lg border transition-colors ${filterAtRisk ? 'bg-red-50 border-red-300 text-red-700 font-semibold' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+          🚨 At-Risk Only
+        </button>
 
-        {(currentUser.role === 'Admin' || currentUser.role === 'Sales') && (
-          <Btn variant="primary" size="sm" onClick={() => setModal({ type: 'addSPK' })}>+ Tambah SPK</Btn>
-        )}
+        <div className="flex gap-2 ml-auto">
+          <Btn variant="outline" size="sm" onClick={downloadTemplateSPK}>⬇ Template</Btn>
+          <Btn variant="outline" size="sm" onClick={() => exportSPKsToExcel(filtered)}>📊 Export</Btn>
+          {canCreate && <Btn variant="primary" size="sm" onClick={() => setShowAdd(true)}>+ Tambah SPK</Btn>}
+        </div>
       </div>
 
-      {/* SPK List */}
-      {filtered.length === 0 && <Empty icon="📋" text="Tidak ada SPK ditemukan" />}
-      {filtered.map(spk => {
-        const isExpanded = expandedId === spk.id;
-        const isPending = spk.statusSPK === SPK_STATUS.DRAFT || spk.statusSPK === SPK_STATUS.MENUNGGU;
-        const color = SPK_COLOR[spk.statusSPK] || '#64748B';
-        const daysSinceDraft = isPending && spk.talents?.[0]?.onboard ? diffDays(spk.talents[0].onboard) : null;
+      <p className="text-xs text-gray-400">{filtered.length} SPK ditemukan</p>
 
-        return (
-          <div key={spk.id} className="fade-in" style={{
-            background: '#1E293B', borderRadius: 12, marginBottom: 10,
-            border: `1px solid ${isPending ? color + '44' : '#334155'}`,
-            overflow: 'hidden',
-          }}>
-            {/* SPK header row */}
-            <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
-              onClick={() => setExpandedId(isExpanded ? null : spk.id)}>
-              <span style={{ color: isExpanded ? '#F1F5F9' : '#64748B', fontSize: 14 }}>{isExpanded ? '▾' : '▸'}</span>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3, flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 700, fontSize: 14 }}>{spk.namaClient}</span>
-                  <Badge label={spk.statusSPK} color={color} />
-                  {daysSinceDraft !== null && daysSinceDraft > 30 && (
-                    <Badge label={`⚠ ${daysSinceDraft}h belum SPK`} color="#EAB308" />
+      {/* SPK Cards */}
+      <div className="space-y-3">
+        {filtered.length === 0 && (
+          <div className="text-center py-12 text-gray-400">
+            <p className="text-4xl mb-2">📋</p>
+            <p>Tidak ada SPK ditemukan</p>
+          </div>
+        )}
+        {filtered.map(spk => {
+          const atRisk = getSpkAtRiskSummary(spk);
+          
+          const overdue30 = spk.status === 'Draft' && spk.talents?.[0]?.onboard &&
+            Math.floor((new Date() - new Date(spk.talents[0].onboard + 'T00:00:00')) / 86400000) > 30;
+
+          return (
+            <div key={spk.id} className={`bg-white rounded-2xl border p-4 hover:shadow-md transition-shadow cursor-pointer
+              ${atRisk.overdue > 0 ? 'border-red-300' : atRisk.dueToday > 0 ? 'border-orange-300' : atRisk.upcoming > 0 ? 'border-yellow-300' : 'border-gray-100'}`}
+              onClick={() => setDetailSPK(spk)}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap mb-1">
+                    <span className="font-semibold text-gray-900">{spk.namaClient}</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${SPK_STATUS_COLOR[spk.status]}`}>{spk.status}</span>
+                    {overdue30 && <span className="text-xs bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full">⚠️ Draft >30 hari</span>}
+                    {/* At-Risk badges */}
+                    {atRisk.overdue > 0 && <AtRiskBadge phase="Overdue" daysLate={null} />}
+                    {atRisk.dueToday > 0 && <AtRiskBadge phase="Due Today" />}
+                    {atRisk.upcoming > 0 && <AtRiskBadge phase="Upcoming" />}
+                  </div>
+                  <p className="text-sm text-gray-600">{spk.nomorSPK || <em className="text-gray-400">No. SPK belum ada</em>}</p>
+                  <div className="flex items-center gap-4 mt-1 text-xs text-gray-500">
+                    <span>👤 {spk.namaSales}</span>
+                    <span>🧑‍💻 {(spk.talents || []).map(t => t.nama).join(', ')}</span>
+                    <span>💰 {spk.nominalSPK ? `Rp ${(spk.nominalSPK / 1000000).toFixed(0)}jt` : '-'}</span>
+                    <span>📄 {(spk.invoices || []).length} invoice</span>
+                    {(spk.billingPlan || []).length > 0 && (
+                      <span>📅 {spk.billingPlan.filter(b => b.status !== 'Invoice Dibuat').length} rencana pending</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Action buttons */}
+                <div className="flex gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
+                  {(currentUser?.role === 'Admin' || (currentUser?.role === 'Sales' && spk.namaSales === currentUser?.nama)) && (
+                    <>
+                      <Btn variant="outline" size="sm" onClick={() => setEditSPK(spk)}>Edit</Btn>
+                      {spk.status === 'Draft' && currentUser?.role !== 'Finance' && (
+                        <Btn variant="warning" size="sm" onClick={() => handleChangeStatus(spk, 'Menunggu SPK')}>→ Menunggu</Btn>
+                      )}
+                    </>
+                  )}
+                  {canFinance && spk.status === 'Menunggu SPK' && (
+                    <Btn variant="success" size="sm" onClick={() => handleChangeStatus(spk, 'Aktif')}>→ Aktif</Btn>
+                  )}
+                  {canFinance && spk.status === 'Aktif' && (
+                    <Btn variant="secondary" size="sm" onClick={() => handleChangeStatus(spk, 'Selesai')}>→ Selesai</Btn>
+                  )}
+                  {currentUser?.role === 'Admin' && spk.status === 'Draft' && (
+                    <Btn variant="danger" size="sm" onClick={() => handleDelete(spk)}>Hapus</Btn>
                   )}
                 </div>
-                <div style={{ fontSize: 12, color: '#64748B', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                  {spk.nomorSPK && <span>{spk.nomorSPK}</span>}
-                  <span>{spk.namaSales}</span>
-                  <span>{spk.talents?.map(t => t.nama).join(', ')}</span>
-                  {spk.nominalSPK > 0 && <span style={{ color: '#3B82F6', fontWeight: 600 }}>{fmtRp(spk.nominalSPK)}</span>}
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 6, flexShrink: 0 }} onClick={e => e.stopPropagation()}>
-                {canEdit(spk) && <Btn size="sm" variant="ghost" onClick={() => setModal({ type: 'editSPK', spk })}>Edit</Btn>}
-                {canAddInvoice(spk) && <Btn size="sm" variant="outline" onClick={() => setModal({ type: 'addInvoice', spk })}>+ Invoice</Btn>}
-                {currentUser.role === 'Admin' && (spk.statusSPK === SPK_STATUS.DRAFT) && (
-                  <Btn size="sm" variant="danger" onClick={() => deleteSPK(spk)}>Hapus</Btn>
-                )}
               </div>
             </div>
+          );
+        })}
+      </div>
 
-            {/* Expanded: invoice list */}
-            {isExpanded && (
-              <div style={{ padding: '0 16px 16px', borderTop: '1px solid #334155' }}>
-                {isPending && (
-                  <div style={{ background: '#1A0F00', border: '1px solid #92400E', borderRadius: 8, padding: '8px 12px', margin: '12px 0', fontSize: 12, color: '#FCD34D' }}>
-                    ⚠ Invoice tidak dapat dibuat — SPK belum berstatus Aktif.
-                    {spk.deskripsiPenagihan && <div style={{ marginTop: 4, color: '#94A3B8' }}>{spk.deskripsiPenagihan}</div>}
-                  </div>
-                )}
-
-                {/* SPK details */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(200px,1fr))', gap: 8, margin: '12px 0', fontSize: 12 }}>
-                  {[
-                    ['Judul', spk.judulSPK], ['Jenis Client', spk.jenisClient],
-                    ['PIC', spk.namaPIC], ['Jenis Tagihan', spk.jenisTagihan],
-                    ['Periode', spk.periodeSPK], ['Tgl Diterima', fmtDate(spk.tglDiterimaSPK)],
-                    ['Rekening', spk.rekeningPembayaran],
-                  ].filter(([, v]) => v).map(([k, v]) => (
-                    <div key={k} style={{ background: '#0F172A', borderRadius: 6, padding: '6px 9px' }}>
-                      <div style={{ color: '#475569', fontSize: 10, marginBottom: 2 }}>{k}</div>
-                      <div style={{ color: '#94A3B8' }}>{v}</div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Invoices */}
-                {(spk.invoices || []).length > 0 && (
-                  <div style={{ marginTop: 12 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 8 }}>Daftar Invoice</div>
-                    {spk.invoices.map(inv => {
-                      const p = calcPajak(inv.nominalDPP);
-                      const age = diffDays(inv.deliveryDate);
-                      const ic = INV_COLOR[inv.status] || '#64748B';
-                      return (
-                        <div key={inv.id} style={{ background: '#0F172A', borderRadius: 8, padding: '10px 12px', marginBottom: 8, border: `1px solid ${ic}33` }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                            <div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
-                                <span style={{ fontWeight: 600, fontSize: 13 }}>{inv.nomorInvoice || `Termin ${inv.terminKe}`}</span>
-                                <Badge label={inv.status} color={ic} />
-                                {inv.top && <span style={{ fontSize: 11, color: '#64748B' }}>TOP {inv.top}</span>}
-                              </div>
-                              <div style={{ fontSize: 12, color: '#64748B', display: 'flex', gap: 10 }}>
-                                <span>DPP {fmtRp(p.dpp)}</span>
-                                <span>Total {fmtRp(p.total)}</span>
-                                {age != null && <span style={{ color: age > 60 ? '#EF4444' : age > 30 ? '#F97316' : '#22C55E' }}>Piutang {ageLabel(age)}</span>}
-                              </div>
-                            </div>
-                            {canInvoiceAction() && (
-                              <div style={{ display: 'flex', gap: 6 }}>
-                                <Btn size="sm" variant="ghost" onClick={() => setModal({ type: 'editInvoice', spk, invoice: inv })}>Edit</Btn>
-                                {inv.status === INV_STATUS.TERKIRIM && <Btn size="sm" variant="purple" onClick={() => setModal({ type: 'faktur', spk, invoice: inv })}>Faktur</Btn>}
-                                {inv.status === INV_STATUS.FAKTUR && <Btn size="sm" variant="success" onClick={() => setModal({ type: 'payment', spk, invoice: inv })}>Payment</Btn>}
-                              </div>
-                            )}
-                          </div>
-                          {/* Faktur & payment summary */}
-                          {inv.faktur && (
-                            <div style={{ marginTop: 6, fontSize: 11, color: '#A855F7' }}>
-                              Faktur: {inv.faktur.nomorFaktur} | {fmtDate(inv.faktur.tglFaktur)}
-                            </div>
-                          )}
-                          {inv.payment && (
-                            <div style={{ marginTop: 4, fontSize: 11, color: '#22C55E' }}>
-                              Bayar: {fmtRp(inv.payment.nominalDiterima)} | {fmtDate(inv.payment.tglPayment)} | Fee AE: {inv.payment.statusFeeAE}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-                {!isPending && (spk.invoices || []).length === 0 && (
-                  <Empty icon="🧾" text="Belum ada invoice untuk SPK ini" />
-                )}
-              </div>
-            )}
-          </div>
-        );
-      })}
-
-      {/* Upload preview modal */}
-      {uploadPreview && (
-        <Modal title={`Preview Import — ${uploadPreview.file}`} onClose={() => setUploadPreview(null)} width={700}>
-          <div style={{ fontSize: 13, color: '#94A3B8', marginBottom: 12 }}>
-            Ditemukan <strong style={{ color: '#F1F5F9' }}>{uploadPreview.rows.length} baris</strong> data. Tinjau sebelum konfirmasi import.
-          </div>
-          <div style={{ maxHeight: 300, overflowY: 'auto', marginBottom: 16 }}>
-            {uploadPreview.rows.slice(0, 20).map((row, i) => {
-              const nama = row['Nama Client (*)'] || row['Nama Client'] || '(kosong)';
-              const sales = row['Nama Sales (*)'] || row['Nama Sales'] || '—';
-              const status = row['Status SPK'] || 'Draft';
-              const valid = !!nama && nama !== '(kosong)';
-              return (
-                <div key={i} style={{ background: valid ? '#0F172A' : '#3B0F0F', borderRadius: 7, padding: '7px 10px', marginBottom: 6, border: `1px solid ${valid ? '#1E293B' : '#7F1D1D'}`, fontSize: 12, display: 'flex', gap: 10, alignItems: 'center' }}>
-                  <span style={{ color: valid ? '#22C55E' : '#EF4444', fontWeight: 700 }}>{valid ? '✓' : '✗'}</span>
-                  <span style={{ color: '#F1F5F9', fontWeight: 600 }}>{nama}</span>
-                  <span style={{ color: '#64748B' }}>Sales: {sales}</span>
-                  <span style={{ color: '#64748B' }}>Status: {status}</span>
-                </div>
-              );
-            })}
-            {uploadPreview.rows.length > 20 && <div style={{ color: '#475569', fontSize: 12, textAlign: 'center' }}>... dan {uploadPreview.rows.length - 20} baris lainnya</div>}
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Btn variant="ghost" onClick={() => setUploadPreview(null)}>Batal</Btn>
-            <Btn variant="primary" onClick={confirmImport}>Konfirmasi Import ({uploadPreview.rows.length} baris)</Btn>
-          </div>
-        </Modal>
+      {showAdd && <ModalSPK onClose={() => setShowAdd(false)} onSave={handleSaveSPK} currentUser={currentUser} />}
+      {editSPK && <ModalSPK spk={editSPK} onClose={() => setEditSPK(null)} onSave={handleSaveSPK} currentUser={currentUser} />}
+      {detailSPK && (
+        <ModalDetail
+          spk={spks.find(s => s.id === detailSPK.id) || detailSPK}
+          onClose={() => setDetailSPK(null)}
+          onUpdate={handleUpdateSPK}
+          currentUser={currentUser}
+        />
       )}
-
-      {/* Modals */}
-      {modal?.type === 'addSPK' && <ModalSPK onClose={() => setModal(null)} onSave={saveSPK} currentUser={currentUser} />}
-      {modal?.type === 'editSPK' && <ModalSPK spk={modal.spk} onClose={() => setModal(null)} onSave={saveSPK} currentUser={currentUser} auditReason={true} />}
-      {modal?.type === 'addInvoice' && <ModalAddInvoice spk={modal.spk} onClose={() => setModal(null)} onSave={(inv) => saveInvoice(modal.spk, inv)} />}
-      {modal?.type === 'editInvoice' && <ModalEditInvoice spk={modal.spk} invoice={modal.invoice} onClose={() => setModal(null)} onSave={(inv, reason) => saveInvoice(modal.spk, inv, reason)} />}
-      {modal?.type === 'faktur' && <ModalFaktur spk={modal.spk} invoice={modal.invoice} onClose={() => setModal(null)} onSave={(f) => saveFaktur(modal.spk, modal.invoice, f)} />}
-      {modal?.type === 'payment' && <ModalPayment spk={modal.spk} invoice={modal.invoice} onClose={() => setModal(null)} onSave={(pay) => savePayment(modal.spk, modal.invoice, pay)} />}
-
-      {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
     </div>
   );
 }

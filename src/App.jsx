@@ -1,161 +1,139 @@
-import React, { useState, useCallback } from 'react';
-import { SEED_SPK, SEED_USERS, SPK_STATUS, JOURNEY } from './constants';
-import { loadData, saveData, loadUsers, saveUsers, addAuditLog } from './utils';
+import React, { useState, useEffect } from 'react';
 import Login from './components/Login';
 import Dashboard from './components/Dashboard';
 import ListSPK from './components/ListSPK';
 import AgingPiutang from './components/AgingPiutang';
 import UserManagement from './components/UserManagement';
+import AtRiskPanel from './components/AtRiskPanel';
 import { Toast } from './components/UI';
-
-const ROLE_COLOR = { Admin: '#EF4444', Sales: '#3B82F6', Finance: '#22C55E' };
+import { loadUsers, saveUsers, loadSPKs, saveSPKs, loadSession, saveSession, clearSession, getAllAtRiskEntries } from './utils';
+import { ROLE_COLOR } from './constants';
 
 export default function App() {
-  const [currentUser, setCurrentUser] = useState(null);
-  const [spkList, setSpkListRaw] = useState(() => loadData(SEED_SPK));
-  const [users, setUsersRaw] = useState(() => loadUsers(SEED_USERS));
-  const [tab, setTab] = useState('dashboard');
-  const [toast, setToast] = useState(null);
+  const [users, setUsers]       = useState(() => loadUsers());
+  const [spks, setSpks]         = useState(() => loadSPKs());
+  const [session, setSession]   = useState(() => loadSession());
+  const [page, setPage]         = useState('dashboard');
+  const [toast, setToast]       = useState(null);
+  const [showAtRisk, setShowAtRisk] = useState(false);
 
-  // Journey filter
-  const [journeyFilter, setJourneyFilter] = useState(null);
+  // Persist
+  useEffect(() => { saveSPKs(spks); }, [spks]);
+  useEffect(() => { saveUsers(users); }, [users]);
+  useEffect(() => { if (session) saveSession(session); else clearSession(); }, [session]);
 
-  const setSpkList = useCallback((updater, auditMeta) => {
-    setSpkListRaw(prev => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      saveData(next);
-      if (auditMeta) addAuditLog(auditMeta.type, auditMeta.id, auditMeta.action, auditMeta, currentUser);
-      return next;
-    });
-  }, [currentUser]);
-
-  const setUsers = useCallback((updater) => {
-    setUsersRaw(prev => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      saveUsers(next);
-      return next;
-    });
-  }, []);
-
-  const showToast = (message, type = 'success') => {
+  function showToast(message, type = 'success') {
     setToast({ message, type });
-  };
-
-  const handleJourneyClick = (key) => {
-    setJourneyFilter(key);
-    setTab('spk');
-  };
-
-  if (!currentUser) {
-    return <Login users={users} onLogin={(u) => { setCurrentUser(u); setTab('dashboard'); }} />;
+    setTimeout(() => setToast(null), 3500);
   }
 
-  const tabs = [
-    { id: 'dashboard', label: 'Dashboard' },
-    { id: 'spk',       label: 'Daftar SPK' },
-    { id: 'aging',     label: 'Aging Piutang', hideFor: ['Sales'] },
-    { id: 'users',     label: 'Manajemen User', showFor: ['Admin'] },
-  ].filter(t => {
-    if (t.showFor && !t.showFor.includes(currentUser.role)) return false;
-    if (t.hideFor && t.hideFor.includes(currentUser.role)) return false;
-    return true;
-  });
+  function handleLogin(email, password) {
+    const user = users.find(u => u.email === email && u.password === password);
+    if (!user) return 'Email atau password salah';
+    if (!user.aktif) return 'Akun Anda telah dinonaktifkan';
+    setSession(user);
+    setPage('dashboard');
+    return null;
+  }
 
-  // Pending SPK count for badge
-  const pendingCount = spkList.filter(s =>
-    (currentUser.role === 'Sales' ? s.namaSales === currentUser.nama : true) &&
-    (s.statusSPK === SPK_STATUS.DRAFT || s.statusSPK === SPK_STATUS.MENUNGGU)
-  ).length;
+  function handleLogout() {
+    setSession(null);
+    setPage('dashboard');
+  }
+
+  if (!session) return <Login onLogin={handleLogin} />;
+
+  // At-risk count for bell badge
+  const atRiskEntries = getAllAtRiskEntries(
+    session.role === 'Sales' ? spks.filter(s => s.namaSales === session.nama) : spks
+  );
+  const urgentCount = atRiskEntries.filter(e => e.risk.phase === 'Overdue' || e.risk.phase === 'Due Today').length;
+
+  const navItems = [
+    { id: 'dashboard', label: 'Dashboard',      roles: ['Admin', 'Sales', 'Finance'] },
+    { id: 'spk',       label: 'Daftar SPK',      roles: ['Admin', 'Sales', 'Finance'] },
+    { id: 'aging',     label: 'Aging Piutang',   roles: ['Admin', 'Finance'] },
+    { id: 'users',     label: 'Manajemen User',  roles: ['Admin'] },
+  ].filter(n => n.roles.includes(session.role));
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: '#0F172A' }}>
+    <div className="min-h-screen bg-gray-50">
       {/* Navbar */}
-      <nav style={{ background: '#1E293B', borderBottom: '1px solid #334155', position: 'sticky', top: 0, zIndex: 100 }}>
-        <div style={{ display: 'flex', alignItems: 'center', padding: '0 20px', height: 52, gap: 0 }}>
-          {/* Logo */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginRight: 24 }}>
-            <span style={{ fontSize: 20 }}>📋</span>
-            <span style={{ fontWeight: 700, fontSize: 16, color: '#F1F5F9' }}>SPKProgress</span>
-          </div>
+      <nav className="bg-white border-b border-gray-200 sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center gap-4">
+          <span className="font-bold text-blue-700 text-lg whitespace-nowrap">📋 SPKProgress</span>
+          <span className="text-xs text-gray-400">v2.1</span>
 
-          {/* Tabs */}
-          <div style={{ display: 'flex', flex: 1, gap: 0 }}>
-            {tabs.map(t => (
-              <button key={t.id} onClick={() => { setTab(t.id); setJourneyFilter(null); }}
-                style={{
-                  background: 'none', border: 'none', padding: '0 14px', height: 52,
-                  color: tab === t.id ? '#F1F5F9' : '#64748B',
-                  fontWeight: tab === t.id ? 700 : 400, fontSize: 13, cursor: 'pointer',
-                  borderBottom: tab === t.id ? '2px solid #3B82F6' : '2px solid transparent',
-                  display: 'flex', alignItems: 'center', gap: 5,
-                }}>
-                {t.label}
-                {t.id === 'spk' && pendingCount > 0 && (
-                  <span style={{ background: '#EAB308', color: '#000', fontSize: 10, fontWeight: 700, padding: '1px 5px', borderRadius: 99 }}>{pendingCount}</span>
-                )}
+          <div className="flex items-center gap-1 ml-4">
+            {navItems.map(n => (
+              <button key={n.id} onClick={() => setPage(n.id)}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${page === n.id ? 'bg-blue-100 text-blue-700' : 'text-gray-600 hover:bg-gray-100'}`}>
+                {n.label}
               </button>
             ))}
           </div>
 
-          {/* User chip */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#F1F5F9' }}>{currentUser.nama}</div>
-              <div style={{ fontSize: 10, color: ROLE_COLOR[currentUser.role], fontWeight: 700 }}>{currentUser.role}</div>
+          <div className="ml-auto flex items-center gap-3">
+            {/* At-Risk Bell */}
+            <div className="relative">
+              <button onClick={() => setShowAtRisk(v => !v)}
+                className={`relative p-2 rounded-lg transition-colors ${urgentCount > 0 ? 'text-orange-600 bg-orange-50 hover:bg-orange-100' : 'text-gray-400 hover:bg-gray-100'}`}>
+                <span className="text-lg">🔔</span>
+                {urgentCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center font-bold">
+                    {urgentCount > 9 ? '9+' : urgentCount}
+                  </span>
+                )}
+              </button>
+              {showAtRisk && (
+                <AtRiskPanel
+                  spks={session.role === 'Sales' ? spks.filter(s => s.namaSales === session.nama) : spks}
+                  onClose={() => setShowAtRisk(false)}
+                  onNavigateSPK={(spkId) => setPage('spk')}
+                />
+              )}
             </div>
-            <div style={{
-              width: 32, height: 32, borderRadius: 8, background: ROLE_COLOR[currentUser.role] + '22',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 14, fontWeight: 700, color: ROLE_COLOR[currentUser.role],
-            }}>{currentUser.nama.charAt(0)}</div>
-            <button onClick={() => setCurrentUser(null)}
-              style={{ background: 'none', border: '1px solid #334155', borderRadius: 7, padding: '4px 8px', color: '#64748B', fontSize: 11, cursor: 'pointer' }}>
-              Keluar
-            </button>
+
+            {/* User badge */}
+            <div className="flex items-center gap-2">
+              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${ROLE_COLOR[session.role]}`}>{session.role}</span>
+              <span className="text-sm text-gray-700 font-medium">{session.nama}</span>
+              <button onClick={handleLogout} className="text-xs text-gray-400 hover:text-red-500 ml-1">Keluar</button>
+            </div>
           </div>
         </div>
       </nav>
 
-      {/* Journey filter banner */}
-      {journeyFilter && tab === 'spk' && (
-        <div style={{ background: '#1A1F2E', borderBottom: '1px solid #334155', padding: '8px 20px', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 12, color: '#64748B' }}>Filter Journey:</span>
-          <span style={{ fontSize: 12, fontWeight: 600, color: '#3B82F6' }}>
-            {JOURNEY.find(j => j.key === journeyFilter)?.label}
-          </span>
-          <button onClick={() => setJourneyFilter(null)}
-            style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', fontSize: 14, marginLeft: 4 }}>×</button>
-        </div>
-      )}
-
-      {/* Content */}
-      <main style={{ flex: 1, padding: 20, maxWidth: 1200, margin: '0 auto', width: '100%' }}>
-        {tab === 'dashboard' && (
-          <Dashboard
-            spkList={spkList}
-            currentUser={currentUser}
-            onJourneyClick={handleJourneyClick}
-          />
+      {/* Main Content */}
+      <main className="max-w-7xl mx-auto px-4 py-6">
+        {page === 'dashboard' && (
+          <>
+            <h1 className="text-xl font-bold text-gray-900 mb-5">Dashboard</h1>
+            <Dashboard spks={spks} user={session} onNavigateSPK={(id) => setPage('spk')} />
+          </>
         )}
-        {tab === 'spk' && (
-          <ListSPK
-            spkList={spkList}
-            onUpdate={setSpkList}
-            currentUser={currentUser}
-            showToast={showToast}
-            journeyFilter={journeyFilter}
-          />
+        {page === 'spk' && (
+          <>
+            <h1 className="text-xl font-bold text-gray-900 mb-5">Daftar SPK</h1>
+            <ListSPK spks={spks} onUpdateSPKs={setSpks} currentUser={session} showToast={showToast} />
+          </>
         )}
-        {tab === 'aging' && (
-          <AgingPiutang spkList={spkList} currentUser={currentUser} />
+        {page === 'aging' && (
+          <>
+            <h1 className="text-xl font-bold text-gray-900 mb-5">Aging Piutang</h1>
+            <AgingPiutang spks={spks} currentUser={session} />
+          </>
         )}
-        {tab === 'users' && currentUser.role === 'Admin' && (
-          <UserManagement users={users} onUpdate={setUsers} showToast={showToast} />
+        {page === 'users' && (
+          <>
+            <h1 className="text-xl font-bold text-gray-900 mb-5">Manajemen User</h1>
+            <UserManagement users={users} onUpdateUsers={setUsers} showToast={showToast} />
+          </>
         )}
       </main>
 
-      {/* Toast */}
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      {showAtRisk && <div className="fixed inset-0 z-30" onClick={() => setShowAtRisk(false)} />}
     </div>
   );
 }

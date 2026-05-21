@@ -1,185 +1,195 @@
 import React, { useState } from 'react';
+import { FAKTUR_URGENCY, AT_RISK_COLOR, BILLING_STATUS_COLOR } from '../constants';
 
-// ─── Button ───────────────────────────────────────────────
-const BTN_VARIANTS = {
-  primary: { background: '#3B82F6', color: '#fff', border: 'none' },
-  success: { background: '#22C55E', color: '#fff', border: 'none' },
-  danger:  { background: '#EF4444', color: '#fff', border: 'none' },
-  orange:  { background: '#F97316', color: '#fff', border: 'none' },
-  purple:  { background: '#A855F7', color: '#fff', border: 'none' },
-  ghost:   { background: 'transparent', color: '#94A3B8', border: '1px solid #334155' },
-  outline: { background: 'transparent', color: '#3B82F6', border: '1px solid #3B82F6' },
-};
-export function Btn({ variant = 'primary', size = 'md', children, onClick, disabled, style, title }) {
-  const v = BTN_VARIANTS[variant] || BTN_VARIANTS.primary;
-  const sz = size === 'sm' ? { padding: '4px 10px', fontSize: 11 } : { padding: '7px 14px', fontSize: 13 };
+// ─── Button ───────────────────────────────────────────────────────────────────
+export function Btn({ children, onClick, variant = 'primary', size = 'md', className = '', disabled = false, title }) {
+  const base = 'inline-flex items-center gap-1.5 font-medium rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed';
+  const variants = {
+    primary:   'bg-blue-600 hover:bg-blue-700 text-white focus:ring-blue-400',
+    secondary: 'bg-gray-100 hover:bg-gray-200 text-gray-800 focus:ring-gray-300',
+    success:   'bg-green-600 hover:bg-green-700 text-white focus:ring-green-400',
+    danger:    'bg-red-600 hover:bg-red-700 text-white focus:ring-red-400',
+    warning:   'bg-yellow-500 hover:bg-yellow-600 text-white focus:ring-yellow-400',
+    ghost:     'bg-transparent hover:bg-gray-100 text-gray-700 focus:ring-gray-300',
+    outline:   'border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 focus:ring-blue-300',
+  };
+  const sizes = { sm: 'px-2.5 py-1.5 text-xs', md: 'px-3.5 py-2 text-sm', lg: 'px-5 py-2.5 text-base' };
   return (
-    <button
-      onClick={onClick} disabled={disabled} title={title}
-      style={{
-        ...v, ...sz, borderRadius: 7, fontWeight: 600, cursor: disabled ? 'not-allowed' : 'pointer',
-        opacity: disabled ? 0.45 : 1, transition: 'opacity .15s', display: 'inline-flex',
-        alignItems: 'center', gap: 5, ...style,
-      }}
-    >{children}</button>
+    <button onClick={onClick} disabled={disabled} title={title}
+      className={`${base} ${variants[variant]} ${sizes[size]} ${className}`}>
+      {children}
+    </button>
   );
 }
 
-// ─── Badge ────────────────────────────────────────────────
-export function Badge({ label, color, bg }) {
+// ─── Modal ────────────────────────────────────────────────────────────────────
+export function Modal({ title, onClose, children, size = 'lg' }) {
+  const widths = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl', full: 'max-w-6xl' };
   return (
-    <span style={{
-      display: 'inline-block', padding: '2px 8px', borderRadius: 99,
-      fontSize: 11, fontWeight: 700, letterSpacing: '.03em',
-      color: color || '#fff',
-      background: bg || color + '22' || '#33415540',
-      border: `1px solid ${color || '#475569'}44`,
-    }}>{label}</span>
-  );
-}
-
-// ─── Input ────────────────────────────────────────────────
-const inputStyle = {
-  width: '100%', background: '#273549', border: '1px solid #334155',
-  borderRadius: 8, padding: '8px 11px', color: '#F1F5F9', fontSize: 13,
-  outline: 'none',
-};
-const labelStyle = {
-  display: 'block', fontSize: 11, fontWeight: 600, color: '#94A3B8',
-  marginBottom: 5, textTransform: 'uppercase', letterSpacing: '.06em',
-};
-
-export function Input({ label, type = 'text', value, onChange, placeholder, required, readOnly, error, style }) {
-  return (
-    <div style={{ marginBottom: 13 }}>
-      {label && <label style={labelStyle}>{label}{required && <span style={{ color: '#EF4444', marginLeft: 3 }}>*</span>}</label>}
-      <input type={type} value={value ?? ''} readOnly={readOnly}
-        onChange={e => onChange && onChange(e.target.value)}
-        placeholder={placeholder}
-        style={{ ...inputStyle, ...(error ? { borderColor: '#EF4444' } : {}), ...(readOnly ? { opacity: .55, cursor: 'not-allowed' } : {}), ...style }}
-      />
-      {error && <div style={{ fontSize: 11, color: '#EF4444', marginTop: 3 }}>{error}</div>}
-    </div>
-  );
-}
-
-export function Select({ label, value, onChange, options, required, error, style }) {
-  return (
-    <div style={{ marginBottom: 13 }}>
-      {label && <label style={labelStyle}>{label}{required && <span style={{ color: '#EF4444', marginLeft: 3 }}>*</span>}</label>}
-      <select value={value ?? ''} onChange={e => onChange && onChange(e.target.value)}
-        style={{ ...inputStyle, ...(error ? { borderColor: '#EF4444' } : {}), ...style }}>
-        <option value=''>— Pilih —</option>
-        {options.map(o => <option key={o.value ?? o} value={o.value ?? o}>{o.label ?? o}</option>)}
-      </select>
-      {error && <div style={{ fontSize: 11, color: '#EF4444', marginTop: 3 }}>{error}</div>}
-    </div>
-  );
-}
-
-export function Textarea({ label, value, onChange, rows = 3, required, placeholder }) {
-  return (
-    <div style={{ marginBottom: 13 }}>
-      {label && <label style={labelStyle}>{label}{required && <span style={{ color: '#EF4444', marginLeft: 3 }}>*</span>}</label>}
-      <textarea value={value ?? ''} rows={rows} placeholder={placeholder}
-        onChange={e => onChange && onChange(e.target.value)}
-        style={{ ...inputStyle, resize: 'vertical', lineHeight: 1.5 }}
-      />
-    </div>
-  );
-}
-
-export function Grid({ cols = 2, children }) {
-  return <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: 12 }}>{children}</div>;
-}
-
-// ─── Modal ────────────────────────────────────────────────
-export function Modal({ title, onClose, children, width = 620 }) {
-  return (
-    <div className="fade-in" style={{
-      position: 'fixed', inset: 0, background: 'rgba(0,0,0,.65)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16,
-    }} onClick={e => e.target === e.currentTarget && onClose()}>
-      <div style={{
-        background: '#1E293B', borderRadius: 14, width: '100%', maxWidth: width,
-        maxHeight: '90vh', display: 'flex', flexDirection: 'column',
-        border: '1px solid #334155', boxShadow: '0 24px 64px rgba(0,0,0,.5)',
-      }}>
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid #334155', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontWeight: 700, fontSize: 15 }}>{title}</span>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#64748B', fontSize: 20, cursor: 'pointer', lineHeight: 1 }}>×</button>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 backdrop-blur-sm overflow-y-auto py-6 px-4">
+      <div className={`bg-white rounded-2xl shadow-2xl w-full ${widths[size]} my-auto`}>
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+          <h2 className="text-lg font-semibold text-gray-800">{title}</h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
         </div>
-        <div style={{ padding: 20, overflowY: 'auto', flex: 1 }}>{children}</div>
+        <div className="px-6 py-5">{children}</div>
       </div>
     </div>
   );
 }
 
-// ─── Section title inside modal ───────────────────────────
-export function SectionTitle({ children }) {
+// ─── Input / Select / Textarea ────────────────────────────────────────────────
+export function Field({ label, required, children, hint, error }) {
   return (
-    <div style={{
-      fontSize: 11, fontWeight: 700, color: '#3B82F6', textTransform: 'uppercase',
-      letterSpacing: '.08em', marginBottom: 10, marginTop: 16, paddingBottom: 6,
-      borderBottom: '1px solid #273549',
-    }}>{children}</div>
-  );
-}
-
-// ─── Auto-calculated field display ────────────────────────
-export function AutoField({ label, value, color }) {
-  return (
-    <div style={{ marginBottom: 13 }}>
-      <label style={labelStyle}>{label} <span style={{ color: '#3B82F6', fontSize: 10 }}>AUTO</span></label>
-      <div style={{ ...inputStyle, background: '#1E293B', color: color || '#94A3B8', borderStyle: 'dashed' }}>{value}</div>
+    <div className="flex flex-col gap-1">
+      {label && (
+        <label className="text-sm font-medium text-gray-700">
+          {label}{required && <span className="text-red-500 ml-0.5">*</span>}
+        </label>
+      )}
+      {children}
+      {hint && <p className="text-xs text-gray-400">{hint}</p>}
+      {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
   );
 }
 
-// ─── Toast ────────────────────────────────────────────────
+export function Input({ value, onChange, type = 'text', placeholder, disabled, className = '' }) {
+  return (
+    <input type={type} value={value ?? ''} onChange={onChange} placeholder={placeholder}
+      disabled={disabled}
+      className={`border border-gray-200 rounded-lg px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:bg-gray-50 disabled:text-gray-400 ${className}`}
+    />
+  );
+}
+
+export function Select({ value, onChange, options, disabled, placeholder, className = '' }) {
+  return (
+    <select value={value ?? ''} onChange={onChange} disabled={disabled}
+      className={`border border-gray-200 rounded-lg px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:bg-gray-50 disabled:text-gray-400 ${className}`}>
+      {placeholder && <option value="">{placeholder}</option>}
+      {options.map(o => (
+        <option key={typeof o === 'object' ? o.value : o} value={typeof o === 'object' ? o.value : o}>
+          {typeof o === 'object' ? o.label : o}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function Textarea({ value, onChange, placeholder, rows = 3, disabled }) {
+  return (
+    <textarea value={value ?? ''} onChange={onChange} placeholder={placeholder} rows={rows}
+      disabled={disabled}
+      className="border border-gray-200 rounded-lg px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:bg-gray-50 resize-y"
+    />
+  );
+}
+
+// ─── Badge ────────────────────────────────────────────────────────────────────
+export function Badge({ children, className = '' }) {
+  return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${className}`}>{children}</span>;
+}
+
+// ─── Faktur Expiry Badge ──────────────────────────────────────────────────────
+export function FakturExpiryBadge({ expiryInfo }) {
+  if (!expiryInfo) return null;
+  const urg = FAKTUR_URGENCY[expiryInfo.urgency] || FAKTUR_URGENCY.SAFE;
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${urg.bg} ${urg.color}`}>
+      {expiryInfo.urgency === 'EXPIRED' ? '⛔' : expiryInfo.urgency === 'TODAY' ? '🔴' : expiryInfo.urgency === 'CRITICAL' ? '🟠' : expiryInfo.urgency === 'WARNING' ? '🟡' : '🟢'}
+      {expiryInfo.text}
+    </span>
+  );
+}
+
+// ─── At-Risk Badge ────────────────────────────────────────────────────────────
+export function AtRiskBadge({ phase, daysLate }) {
+  if (!phase) return null;
+  const c = AT_RISK_COLOR[phase];
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${c.badge}`}>
+      {c.icon} {phase}
+      {phase === 'Overdue' && daysLate > 0 && ` (${daysLate} hari)`}
+    </span>
+  );
+}
+
+// ─── Billing Status Badge ─────────────────────────────────────────────────────
+export function BillingStatusBadge({ status }) {
+  const cls = BILLING_STATUS_COLOR[status] || 'bg-gray-100 text-gray-700';
+  return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>{status}</span>;
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
 export function Toast({ message, type = 'success', onClose }) {
-  React.useEffect(() => { const t = setTimeout(onClose, 3000); return () => clearTimeout(t); }, [onClose]);
-  const bg = type === 'success' ? '#22C55E' : type === 'error' ? '#EF4444' : '#3B82F6';
+  const colors = { success: 'bg-green-600', error: 'bg-red-600', info: 'bg-blue-600', warning: 'bg-yellow-500' };
   return (
-    <div className="fade-in" style={{
-      position: 'fixed', bottom: 24, right: 24, zIndex: 9999,
-      background: bg, color: '#fff', borderRadius: 10, padding: '10px 18px',
-      fontSize: 13, fontWeight: 600, boxShadow: '0 8px 24px rgba(0,0,0,.4)',
-      display: 'flex', alignItems: 'center', gap: 8,
-    }}>
-      {type === 'success' ? '✓' : type === 'error' ? '✗' : 'ℹ'} {message}
+    <div className={`fixed bottom-6 right-6 z-[100] ${colors[type]} text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 max-w-sm`}>
+      <span className="text-sm font-medium">{message}</span>
+      <button onClick={onClose} className="text-white/70 hover:text-white ml-2">&times;</button>
     </div>
   );
 }
 
-// ─── Confirm dialog ───────────────────────────────────────
-export function ConfirmDialog({ title, message, onConfirm, onCancel, dangerous }) {
+// ─── Confirm Dialog ───────────────────────────────────────────────────────────
+export function ConfirmDialog({ title, message, onConfirm, onCancel, confirmLabel = 'Konfirmasi', variant = 'danger' }) {
   return (
-    <div style={{
-      position: 'fixed', inset: 0, background: 'rgba(0,0,0,.7)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: 16,
-    }}>
-      <div className="fade-in" style={{
-        background: '#1E293B', borderRadius: 12, padding: 24, maxWidth: 400, width: '100%',
-        border: '1px solid #334155',
-      }}>
-        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 8 }}>{title}</div>
-        <div style={{ color: '#94A3B8', fontSize: 13, marginBottom: 20 }}>{message}</div>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <Btn variant='ghost' size='sm' onClick={onCancel}>Batal</Btn>
-          <Btn variant={dangerous ? 'danger' : 'primary'} size='sm' onClick={onConfirm}>Ya, Lanjutkan</Btn>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50">
+      <div className="bg-white rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4">
+        <h3 className="text-base font-semibold text-gray-800 mb-2">{title}</h3>
+        <p className="text-sm text-gray-600 mb-5">{message}</p>
+        <div className="flex justify-end gap-2">
+          <Btn variant="secondary" onClick={onCancel}>Batal</Btn>
+          <Btn variant={variant} onClick={onConfirm}>{confirmLabel}</Btn>
         </div>
       </div>
     </div>
   );
 }
 
-// ─── Empty state ──────────────────────────────────────────
-export function Empty({ icon = '📭', text }) {
+// ─── Section Card ─────────────────────────────────────────────────────────────
+export function Card({ title, children, className = '', action }) {
   return (
-    <div style={{ textAlign: 'center', padding: '48px 24px', color: '#475569' }}>
-      <div style={{ fontSize: 36, marginBottom: 8 }}>{icon}</div>
-      <div style={{ fontSize: 13 }}>{text}</div>
+    <div className={`bg-white rounded-2xl border border-gray-100 shadow-sm ${className}`}>
+      {title && (
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+          <h3 className="font-semibold text-gray-800 text-sm">{title}</h3>
+          {action}
+        </div>
+      )}
+      <div className="p-5">{children}</div>
     </div>
+  );
+}
+
+// ─── Empty State ──────────────────────────────────────────────────────────────
+export function EmptyState({ icon = '📋', title, desc }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-12 text-center">
+      <span className="text-5xl mb-3">{icon}</span>
+      <p className="text-gray-600 font-medium">{title}</p>
+      {desc && <p className="text-gray-400 text-sm mt-1">{desc}</p>}
+    </div>
+  );
+}
+
+// ─── Loading Spinner ──────────────────────────────────────────────────────────
+export function Spinner() {
+  return <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />;
+}
+
+// ─── Tooltip wrapper ──────────────────────────────────────────────────────────
+export function Tooltip({ text, children }) {
+  const [show, setShow] = useState(false);
+  return (
+    <span className="relative inline-flex" onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)}>
+      {children}
+      {show && (
+        <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 bg-gray-800 text-white text-xs rounded px-2 py-1 whitespace-nowrap z-50 shadow">
+          {text}
+        </span>
+      )}
+    </span>
   );
 }
