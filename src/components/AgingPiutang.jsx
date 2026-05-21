@@ -40,9 +40,9 @@ export default function AgingPiutang({ spks, currentUser }) {
         {buckets.map(b => (
           <button key={b} onClick={() => setFilterBucket(f => f === b ? '' : b)}
             className={`rounded-2xl border p-4 text-center transition-all hover:shadow-md ${filterBucket === b ? 'ring-2 ring-blue-400' : ''} ${b === '0-30' ? 'bg-green-50 border-green-200' : b === '31-60' ? 'bg-yellow-50 border-yellow-200' : b === '61-90' ? 'bg-orange-50 border-orange-200' : 'bg-red-50 border-red-200'}`}>
-            <p className="text-2xl font-bold text-gray-800">{totals[b].count}</p>
+            <p className="text-2xl font-bold text-gray-800">{totals[b]?.count ?? 0}</p>
             <p className="text-xs text-gray-600 mt-0.5">{b} hari</p>
-            <p className="text-xs text-gray-500 mt-0.5">Rp {(totals[b].total / 1000000).toFixed(1)}jt</p>
+            <p className="text-xs text-gray-500 mt-0.5">Rp {((totals[b]?.total ?? 0) / 1000000).toFixed(1)}jt</p>
           </button>
         ))}
       </div>
