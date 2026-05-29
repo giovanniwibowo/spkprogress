@@ -1,145 +1,78 @@
-import React, { useMemo, useState } from 'react';
-import { Btn } from './UI';
-import { diffDays, getAgingBucket, exportAgingToExcel, getFakturExpiryLabel } from '../utils';
-import { FakturExpiryBadge } from './UI';
+import React, { useState } from 'react';
+import { ROLES } from '../constants';
+import { formatRp, parseNominal, diffDays, getAgingBucket, getAgingColor, exportAgingToExcel } from '../utils';
+import { Btn, Badge } from './UI';
 
-const BUCKETS = ['0-30', '31-60', '61-90', '>90'];
-const BUCKET_COLORS = {
-  '0-30':  'bg-green-100 text-green-800',
-  '31-60': 'bg-yellow-100 text-yellow-800',
-  '61-90': 'bg-orange-100 text-orange-800',
-  '>90':   'bg-red-100 text-red-800',
-};
-const BUCKET_BG = {
-  '0-30':  'bg-green-50 border-green-200',
-  '31-60': 'bg-yellow-50 border-yellow-200',
-  '61-90': 'bg-orange-50 border-orange-200',
-  '>90':   'bg-red-50 border-red-200',
-};
+export default function AgingPiutang({ spkData, user }) {
+  const [bucket, setBucket] = useState('');
 
-export default function AgingPiutang({ spks }) {
-  const [filterBucket, setFilterBucket] = useState('');
+  const rows = [];
+  const myData = user.role === ROLES.SALES ? spkData.filter(s => s.namaSales === user.name) : spkData;
 
-  const rows = useMemo(() => {
-    const list = [];
-    spks.forEach(s => {
-      (s.invoices || [])
-        .filter(inv => inv.status !== 'Done Payment' && inv.deliveryDate)
-        .forEach(inv => {
-          const aging = diffDays(inv.deliveryDate) || 0;
-          const bucket = getAgingBucket(aging);
-          const expiryInfo = inv.faktur?.tanggalFaktur
-            ? getFakturExpiryLabel(inv.faktur.tanggalFaktur)
-            : null;
-          list.push({ spk: s, inv, aging, bucket, expiryInfo });
-        });
+  myData.forEach(spk => {
+    (spk.invoices || []).filter(i => i.status !== 'Done Payment').forEach(inv => {
+      const aging = diffDays(inv.deliveryDate);
+      const b = aging !== null ? getAgingBucket(aging) : '-';
+      rows.push({ spk, inv, aging, bucket: b });
     });
-    return list.sort((a, b) => b.aging - a.aging);
-  }, [spks]);
+  });
 
-  const totals = useMemo(() => {
-    const t = {};
-    BUCKETS.forEach(b => { t[b] = { count: 0, total: 0 }; });
-    rows.forEach(r => {
-      if (t[r.bucket]) {
-        t[r.bucket].count++;
-        t[r.bucket].total += r.inv.totalInvoice || 0;
-      }
-    });
-    return t;
-  }, [rows]);
+  const filtered = bucket ? rows.filter(r => r.bucket === bucket) : rows;
 
-  const filtered = filterBucket ? rows.filter(r => r.bucket === filterBucket) : rows;
+  const totals = { '0-30': 0, '31-60': 0, '61-90': 0, '>90': 0 };
+  rows.forEach(r => { if (totals[r.bucket] !== undefined) totals[r.bucket]++; });
 
   return (
     <div className="space-y-4">
-      {/* Summary bucket cards */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-bold text-gray-800">Aging Piutang</h2>
+          <p className="text-sm text-gray-500">{filtered.length} invoice outstanding</p>
+        </div>
+        <Btn variant="secondary" size="sm" onClick={() => exportAgingToExcel(myData)}>Export Excel</Btn>
+      </div>
+
+      {/* Summary buckets */}
       <div className="grid grid-cols-4 gap-3">
-        {BUCKETS.map(b => (
-          <button key={b}
-            onClick={() => setFilterBucket(f => f === b ? '' : b)}
-            className={`rounded-2xl border p-4 text-center transition-all hover:shadow-md
-              ${filterBucket === b ? 'ring-2 ring-blue-400' : ''}
-              ${BUCKET_BG[b]}`}>
-            <p className="text-2xl font-bold text-gray-800">{totals[b]?.count ?? 0}</p>
-            <p className="text-xs text-gray-600 mt-0.5">{b} hari</p>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Rp {((totals[b]?.total ?? 0) / 1000000).toFixed(1)}jt
-            </p>
+        {[['0-30', 'bg-green-100 text-green-800'], ['31-60', 'bg-yellow-100 text-yellow-800'], ['61-90', 'bg-orange-100 text-orange-800'], ['>90', 'bg-red-100 text-red-800']].map(([b, c]) => (
+          <button key={b} onClick={() => setBucket(bucket === b ? '' : b)} className={`rounded-xl p-3 text-center transition-all ${c} ${bucket === b ? 'ring-2 ring-offset-1 ring-gray-400' : 'opacity-80 hover:opacity-100'}`}>
+            <p className="text-xl font-bold">{totals[b]}</p>
+            <p className="text-xs font-medium">{b} hari</p>
           </button>
         ))}
       </div>
 
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-500">
-          {filtered.length} invoice outstanding
-          {filterBucket ? ` (filter: ${filterBucket} hari)` : ''}
-        </p>
-        <div className="flex gap-2">
-          {filterBucket && (
-            <Btn variant="outline" size="sm" onClick={() => setFilterBucket('')}>
-              Reset Filter
-            </Btn>
-          )}
-          <Btn variant="outline" size="sm" onClick={() => exportAgingToExcel(spks)}>
-            📊 Export Aging
-          </Btn>
-        </div>
-      </div>
-
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-gray-50 text-gray-600 text-xs">
-              <th className="px-4 py-3 text-left">Client / Invoice</th>
-              <th className="px-4 py-3 text-left">Sales</th>
-              <th className="px-4 py-3 text-left">Delivery Date</th>
-              <th className="px-4 py-3 text-left">Total Invoice</th>
-              <th className="px-4 py-3 text-left">Umur Piutang</th>
-              <th className="px-4 py-3 text-left">Faktur</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {filtered.length === 0 && (
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        {filtered.length === 0 ? (
+          <div className="text-center py-10 text-gray-400 text-sm">Tidak ada data aging</div>
+        ) : (
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 border-b">
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-400">
-                  Tidak ada piutang outstanding
-                </td>
+                {['Invoice', 'Client', 'Sales', 'Total', 'Delivery', 'Umur', 'Bucket', 'Status'].map(h => (
+                  <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-gray-600">{h}</th>
+                ))}
               </tr>
-            )}
-            {filtered.map(({ spk, inv, aging, bucket, expiryInfo }) => (
-              <tr key={inv.id} className="hover:bg-gray-50">
-                <td className="px-4 py-3">
-                  <p className="font-medium text-gray-800">{spk.namaClient}</p>
-                  <p className="text-xs text-gray-500">
-                    {inv.nomorInvoice} · Termin {inv.termin}
-                  </p>
-                </td>
-                <td className="px-4 py-3 text-gray-600">{spk.namaSales}</td>
-                <td className="px-4 py-3 text-gray-600">{inv.deliveryDate}</td>
-                <td className="px-4 py-3 font-medium">
-                  Rp {((inv.totalInvoice || 0) / 1000000).toFixed(2)}jt
-                </td>
-                <td className="px-4 py-3">
-                  <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${BUCKET_COLORS[bucket] || ''}`}>
-                    {aging} hari ({bucket})
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-xs">
-                  {inv.faktur ? (
-                    <div className="space-y-1">
-                      <p className="text-gray-600">{inv.faktur.nomorFaktur}</p>
-                      <FakturExpiryBadge expiryInfo={expiryInfo} />
-                    </div>
-                  ) : (
-                    <span className="text-gray-400 italic">Belum ada faktur</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {filtered.map(({ spk, inv, aging, bucket: b }) => (
+                <tr key={inv.id} className="hover:bg-gray-50">
+                  <td className="px-3 py-2 font-medium text-gray-800">{inv.nomorInvoice}</td>
+                  <td className="px-3 py-2 text-gray-600">{spk.namaClient}</td>
+                  <td className="px-3 py-2 text-gray-500 text-xs">{spk.namaSales}</td>
+                  <td className="px-3 py-2 font-medium">{formatRp(parseNominal(inv.total))}</td>
+                  <td className="px-3 py-2 text-gray-500 text-xs">{inv.deliveryDate || '-'}</td>
+                  <td className={`px-3 py-2 font-semibold text-sm ${getAgingColor(aging)}`}>{aging !== null ? `${aging}` : '-'}</td>
+                  <td className="px-3 py-2">
+                    <Badge label={b} className={b === '0-30' ? 'bg-green-100 text-green-800' : b === '31-60' ? 'bg-yellow-100 text-yellow-800' : b === '61-90' ? 'bg-orange-100 text-orange-800' : 'bg-red-100 text-red-800'} />
+                  </td>
+                  <td className="px-3 py-2 text-xs text-gray-500">{inv.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   );

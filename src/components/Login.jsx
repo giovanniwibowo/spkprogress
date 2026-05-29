@@ -1,55 +1,84 @@
 import React, { useState } from 'react';
-import { Btn, Input, Field } from './UI';
+import { attemptLogin, seedUsers } from '../utils';
 
 export default function Login({ onLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const demos = [
-    { label: 'Admin', email: 'admin@spkprogress.id', password: 'admin123', color: 'bg-purple-100 text-purple-800' },
-    { label: 'Sales (Andi)', email: 'andi@spkprogress.id', password: 'sales123', color: 'bg-blue-100 text-blue-800' },
-    { label: 'Finance', email: 'finance@spkprogress.id', password: 'finance123', color: 'bg-green-100 text-green-800' },
-  ];
-
-  function handleSubmit() {
-    const err = onLogin(email, password);
-    if (err) setError(err);
-  }
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    seedUsers();
+    const result = attemptLogin(email.trim().toLowerCase(), password);
+    setLoading(false);
+    if (result.ok) {
+      onLogin();
+    } else {
+      setError(result.error);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-8">
+      <div className="bg-white rounded-2xl shadow-lg w-full max-w-sm p-8">
         <div className="text-center mb-8">
-          <div className="text-5xl mb-3">📋</div>
-          <h1 className="text-2xl font-bold text-gray-900">SPKProgress</h1>
-          <p className="text-gray-500 text-sm mt-1">Sistem Manajemen SPK & Invoice</p>
-          <p className="text-xs text-gray-400 mt-0.5">v2.1</p>
+          <div className="w-14 h-14 bg-blue-600 rounded-xl flex items-center justify-center mx-auto mb-3">
+            <span className="text-white text-2xl font-bold">S</span>
+          </div>
+          <h1 className="text-xl font-bold text-gray-800">SPKProgress</h1>
+          <p className="text-sm text-gray-500 mt-1">Sistem Manajemen SPK & Piutang</p>
         </div>
 
-        <div className="space-y-4">
-          <Field label="Email">
-            <Input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="email@perusahaan.com" />
-          </Field>
-          <Field label="Password">
-            <Input type="password" value={password} onChange={e => setPassword(e.target.value)}
-              placeholder="••••••••"
-              onKeyDown={e => e.key === 'Enter' && handleSubmit()}
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Email</label>
+            <input
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="email@spkprogress.id"
+              required
+              autoComplete="email"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
             />
-          </Field>
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <Btn onClick={handleSubmit} className="w-full justify-center" size="lg">Masuk</Btn>
-        </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Password</label>
+            <input
+              type="password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              placeholder="••••••••"
+              required
+              autoComplete="current-password"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+            />
+          </div>
 
-        <div className="mt-6 pt-6 border-t border-gray-100">
-          <p className="text-xs text-gray-400 text-center mb-3">Demo akun — klik untuk mengisi otomatis:</p>
-          <div className="flex gap-2 flex-wrap justify-center">
-            {demos.map(d => (
-              <button key={d.email} onClick={() => { setEmail(d.email); setPassword(d.password); setError(''); }}
-                className={`text-xs px-3 py-1.5 rounded-full font-medium transition-opacity hover:opacity-80 ${d.color}`}>
-                {d.label}
-              </button>
-            ))}
+          {error && (
+            <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-blue-600 text-white rounded-lg py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
+          >
+            {loading ? 'Memproses...' : 'Masuk'}
+          </button>
+        </form>
+
+        <div className="mt-6 border-t pt-4">
+          <p className="text-xs text-gray-400 text-center mb-2">Akun demo:</p>
+          <div className="grid grid-cols-2 gap-1 text-xs text-gray-500">
+            <span>admin@spkprogress.id</span><span className="text-gray-400">admin123</span>
+            <span>andi@spkprogress.id</span><span className="text-gray-400">sales123</span>
+            <span>finance@spkprogress.id</span><span className="text-gray-400">finance123</span>
           </div>
         </div>
       </div>

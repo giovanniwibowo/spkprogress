@@ -1,80 +1,107 @@
 import React, { useState } from 'react';
-import { Btn, Field, Input, Select, Modal } from './UI';
-import { genId, addActivityLog } from '../utils';
+import { loadUsers, saveUsers, addActivityLog } from '../utils';
 import { ROLES, ROLE_COLOR } from '../constants';
+import { Btn, Badge, Input, Select, Modal } from './UI';
+import { newId } from '../utils';
 
-export default function UserManagement({ users, onUpdateUsers, showToast, currentUser }) {
-  const [showAdd, setShowAdd]     = useState(false);
-  const [editUser, setEditUser]   = useState(null);
+export default function UserManagement({ user }) {
+  const [users, setUsers] = useState(loadUsers());
+  const [showModal, setShowModal] = useState(false);
+  const [editUser, setEditUser] = useState(null);
   const [filterRole, setFilterRole] = useState('');
-  const sessionId = currentUser?.sessionId || '';
+  const [filterStatus, setFilterStatus] = useState('');
 
-  function log(params) {
-    addActivityLog({ ...params, userId: currentUser.id, userName: currentUser.nama, userRole: currentUser.role, sessionId });
-  }
+  const refresh = () => setUsers(loadUsers());
 
-  const filtered = filterRole ? users.filter(u => u.role === filterRole) : users;
+  const handleSave = (userData, isEdit) => {
+    const current = loadUsers();
+    if (isEdit) {
+      const old = current.find(u => u.id === userData.id);
+      const updated = current.map(u => u.id === userData.id ? { ...u, ...userData } : u);
+      saveUsers(updated);
+      addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId,
+        actionType: 'UPDATE', kategori: 'User',
+        aksi: `Mengubah data user ${userData.name}${old?.role !== userData.role ? ` — role dari ${old?.role} menjadi ${userData.role}` : ''}`,
+        oldValue: JSON.stringify({ name: old?.name, role: old?.role, active: old?.active }),
+        newValue: JSON.stringify({ name: userData.name, role: userData.role, active: userData.active }),
+        referensiId: userData.id, referensiLabel: userData.name });
+    } else {
+      const newUser = { ...userData, id: newId('u'), createdAt: new Date().toISOString(), lastLogin: null };
+      current.push(newUser);
+      saveUsers(current);
+      addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId,
+        actionType: 'CREATE', kategori: 'User',
+        aksi: `Menambahkan user baru ${newUser.name} (${newUser.role})`,
+        oldValue: '', newValue: JSON.stringify({ name: newUser.name, role: newUser.role }),
+        referensiId: newUser.id, referensiLabel: newUser.name });
+    }
+    refresh();
+    setShowModal(false);
+    setEditUser(null);
+  };
 
-  function handleSave(form) {
-    const exists = users.some(u => u.id === form.id);
-    const old    = users.find(u => u.id === form.id);
-    const updated = exists ? users.map(u => u.id === form.id ? form : u) : [...users, form];
-    log({
-      actionType: exists ? 'UPDATE' : 'CREATE', kategori: 'User',
-      aksi: exists ? `Mengedit user ${form.nama}` : `Menambahkan user ${form.nama}`,
-      oldValue: exists ? `${old?.nama} — ${old?.role} — ${old?.aktif?'Aktif':'Non-Aktif'}` : '',
-      newValue: `${form.nama} — ${form.role} — ${form.aktif?'Aktif':'Non-Aktif'}`,
-      referensiId: form.id, referensiLabel: form.nama,
-    });
-    onUpdateUsers(updated);
-    setShowAdd(false); setEditUser(null);
-    showToast(exists ? 'User diperbarui' : 'User ditambahkan', 'success');
-  }
-
-  function toggleAktif(user) {
-    const updated = users.map(u => u.id === user.id ? { ...u, aktif: !u.aktif } : u);
-    log({
+  const toggleActive = (u) => {
+    const action = u.active ? 'Non-aktifkan' : 'Aktifkan';
+    if (!window.confirm(`${action} user ${u.name}?`)) return;
+    const updated = loadUsers().map(x => x.id === u.id ? { ...x, active: !x.active } : x);
+    saveUsers(updated);
+    addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId,
       actionType: 'UPDATE', kategori: 'User',
-      aksi: `${user.aktif?'Menonaktifkan':'Mengaktifkan'} user ${user.nama}`,
-      oldValue: user.aktif ? 'Aktif' : 'Non-Aktif',
-      newValue: user.aktif ? 'Non-Aktif' : 'Aktif',
-      referensiId: user.id, referensiLabel: user.nama,
-    });
-    onUpdateUsers(updated);
-    showToast(`Akun ${user.nama} ${user.aktif?'dinonaktifkan':'diaktifkan'}`, 'success');
-  }
+      aksi: `${action} user ${u.name}`,
+      oldValue: u.active ? 'Aktif' : 'Non-Aktif', newValue: u.active ? 'Non-Aktif' : 'Aktif',
+      referensiId: u.id, referensiLabel: u.name });
+    refresh();
+  };
+
+  const filtered = users.filter(u => {
+    if (filterRole && u.role !== filterRole) return false;
+    if (filterStatus === 'aktif' && !u.active) return false;
+    if (filterStatus === 'nonaktif' && u.active) return false;
+    return true;
+  });
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <select value={filterRole} onChange={e=>setFilterRole(e.target.value)}
-          className="border border-gray-200 rounded-lg px-3 py-2 text-sm">
-          <option value="">Semua Role</option>
-          {Object.values(ROLES).map(r=><option key={r} value={r}>{r}</option>)}
-        </select>
-        <Btn variant="primary" size="sm" onClick={()=>setShowAdd(true)} className="ml-auto">+ Tambah User</Btn>
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-bold text-gray-800">Manajemen User</h2>
+          <p className="text-sm text-gray-500">{users.length} user terdaftar</p>
+        </div>
+        <Btn size="sm" onClick={() => setShowModal(true)}>+ Tambah User</Btn>
       </div>
 
-      <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+      <div className="flex gap-3">
+        <Select value={filterRole} onChange={e => setFilterRole(e.target.value)} options={[{ value: '', label: 'Semua Role' }, ...Object.values(ROLES).map(r => ({ value: r, label: r }))]} />
+        <Select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} options={[{ value: '', label: 'Semua Status' }, { value: 'aktif', label: 'Aktif' }, { value: 'nonaktif', label: 'Non-Aktif' }]} />
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <table className="w-full text-sm">
-          <thead><tr className="bg-gray-50 text-gray-600 text-xs">
-            <th className="px-4 py-3 text-left">Nama</th>
-            <th className="px-4 py-3 text-left">Email</th>
-            <th className="px-4 py-3 text-left">Role</th>
-            <th className="px-4 py-3 text-left">Status</th>
-            <th className="px-4 py-3 text-left">Aksi</th>
-          </tr></thead>
+          <thead className="bg-gray-50 border-b">
+            <tr>
+              {['Nama', 'Email', 'Role', 'Status', 'Terakhir Login', 'Aksi'].map(h => (
+                <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-600">{h}</th>
+              ))}
+            </tr>
+          </thead>
           <tbody className="divide-y divide-gray-100">
-            {filtered.map(u=>(
-              <tr key={u.id} className="hover:bg-gray-50">
-                <td className="px-4 py-3 font-medium">{u.nama}</td>
-                <td className="px-4 py-3 text-gray-500">{u.email}</td>
-                <td className="px-4 py-3"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${ROLE_COLOR[u.role]}`}>{u.role}</span></td>
-                <td className="px-4 py-3"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${u.aktif?'bg-green-100 text-green-800':'bg-gray-100 text-gray-500'}`}>{u.aktif?'Aktif':'Non-Aktif'}</span></td>
+            {filtered.map(u => (
+              <tr key={u.id} className={`hover:bg-gray-50 ${!u.active ? 'opacity-50' : ''}`}>
+                <td className="px-4 py-3 font-medium text-gray-800">{u.name}</td>
+                <td className="px-4 py-3 text-gray-500 text-xs">{u.email}</td>
+                <td className="px-4 py-3"><Badge label={u.role} className={ROLE_COLOR[u.role]} /></td>
                 <td className="px-4 py-3">
-                  <div className="flex gap-2">
-                    <Btn variant="outline" size="sm" onClick={()=>setEditUser(u)}>Edit</Btn>
-                    <Btn variant={u.aktif?'warning':'success'} size="sm" onClick={()=>toggleAktif(u)}>{u.aktif?'Non-Aktif':'Aktifkan'}</Btn>
+                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${u.active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-500'}`}>{u.active ? 'Aktif' : 'Non-Aktif'}</span>
+                </td>
+                <td className="px-4 py-3 text-xs text-gray-400">{u.lastLogin ? u.lastLogin.slice(0, 16).replace('T', ' ') : '-'}</td>
+                <td className="px-4 py-3">
+                  <div className="flex gap-1.5">
+                    <Btn variant="secondary" size="sm" onClick={() => { setEditUser(u); setShowModal(true); }}>Edit</Btn>
+                    {u.id !== user.id && (
+                      <Btn variant={u.active ? 'warning' : 'success'} size="sm" onClick={() => toggleActive(u)}>
+                        {u.active ? 'Non-aktifkan' : 'Aktifkan'}
+                      </Btn>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -83,54 +110,54 @@ export default function UserManagement({ users, onUpdateUsers, showToast, curren
         </table>
       </div>
 
-      {(showAdd||editUser) && (
-        <UserFormModal user={editUser} onClose={()=>{setShowAdd(false);setEditUser(null);}} onSave={handleSave} />
+      {showModal && (
+        <UserModal
+          u={editUser}
+          currentUserId={user.id}
+          onSave={handleSave}
+          onClose={() => { setShowModal(false); setEditUser(null); }}
+        />
       )}
     </div>
   );
 }
 
-function UserFormModal({ user, onClose, onSave }) {
-  const isEdit = !!user;
-  const [form, setForm] = useState(isEdit ? {...user} : {
-    id: genId(), nama: '', email: '', password: '', role: 'Sales', aktif: true, createdAt: new Date().toISOString().slice(0,10),
-  });
+function UserModal({ u, currentUserId, onSave, onClose }) {
+  const isEdit = !!u;
+  const [form, setForm] = useState(isEdit ? { ...u } : { name: '', email: '', passwordHash: '', role: ROLES.SALES, active: true });
   const [errors, setErrors] = useState({});
-  function set(k,v){ setForm(f=>({...f,[k]:v})); }
 
-  function handleSave() {
-    const errs = {};
-    if (!form.nama)  errs.nama  = 'Wajib diisi';
-    if (!form.email) errs.email = 'Wajib diisi';
-    if (!isEdit && !form.password) errs.password = 'Wajib diisi';
-    if (Object.keys(errs).length>0){ setErrors(errs); return; }
-    onSave(form);
-  }
+  const validate = () => {
+    const e = {};
+    if (!form.name.trim()) e.name = 'Wajib diisi';
+    if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) e.email = 'Email tidak valid';
+    if (!isEdit && (!form.passwordHash || form.passwordHash.length < 8)) e.password = 'Min. 8 karakter';
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const handleSave = () => {
+    if (!validate()) return;
+    onSave({ ...form, name: form.name.trim(), email: form.email.trim().toLowerCase() }, isEdit);
+  };
 
   return (
-    <Modal title={isEdit?'Edit User':'Tambah User'} onClose={onClose} size="md">
-      <div className="space-y-4">
-        <Field label="Nama Lengkap" required error={errors.nama}>
-          <Input value={form.nama} onChange={e=>set('nama',e.target.value)} />
-        </Field>
-        <Field label="Email" required error={errors.email}>
-          <Input type="email" value={form.email} onChange={e=>set('email',e.target.value)} />
-        </Field>
-        {!isEdit && (
-          <Field label="Password" required error={errors.password}>
-            <Input type="password" value={form.password} onChange={e=>set('password',e.target.value)} />
-          </Field>
+    <Modal title={isEdit ? 'Edit User' : 'Tambah User Baru'} onClose={onClose} size="sm">
+      <div className="space-y-3">
+        <Input label="Nama Lengkap" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} required error={errors.name} />
+        <Input label="Email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} type="email" required error={errors.email} disabled={isEdit} />
+        {!isEdit && <Input label="Password" value={form.passwordHash} onChange={e => setForm(f => ({ ...f, passwordHash: e.target.value }))} type="password" required error={errors.password} />}
+        <Select label="Role" value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))} options={Object.values(ROLES)} required disabled={isEdit && u.id === currentUserId} />
+        {isEdit && (
+          <div className="flex items-center gap-2">
+            <input type="checkbox" id="activeChk" checked={form.active} onChange={e => setForm(f => ({ ...f, active: e.target.checked }))} disabled={u.id === currentUserId} />
+            <label htmlFor="activeChk" className="text-sm text-gray-600">Akun Aktif</label>
+          </div>
         )}
-        <Field label="Role" required>
-          <Select value={form.role} onChange={e=>set('role',e.target.value)} options={Object.values(ROLES)} />
-        </Field>
-        <Field label="Status Akun">
-          <Select value={form.aktif?'Aktif':'Non-Aktif'} onChange={e=>set('aktif',e.target.value==='Aktif')} options={['Aktif','Non-Aktif']} />
-        </Field>
-        <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
-          <Btn variant="secondary" onClick={onClose}>Batal</Btn>
-          <Btn variant="primary" onClick={handleSave}>{isEdit?'Simpan':'Tambah User'}</Btn>
-        </div>
+      </div>
+      <div className="flex justify-end gap-2 pt-4 border-t mt-4">
+        <Btn variant="secondary" onClick={onClose}>Batal</Btn>
+        <Btn onClick={handleSave}>{isEdit ? 'Simpan' : 'Tambah User'}</Btn>
       </div>
     </Modal>
   );

@@ -1,191 +1,148 @@
 import React, { useState, useMemo } from 'react';
-import { Btn } from './UI';
 import { loadActivityLog, exportActivityLogToExcel } from '../utils';
 import { ACTION_TYPE_COLOR, LOG_KATEGORI } from '../constants';
+import { Btn, Badge } from './UI';
 
 const PAGE_SIZE = 30;
 
-export default function ActivityLog({ users }) {
-  const [filterUser,     setFilterUser]     = useState('');
-  const [filterDateFrom, setFilterDateFrom] = useState('');
-  const [filterDateTo,   setFilterDateTo]   = useState('');
+export default function ActivityLog({ user }) {
+  const [filterUser, setFilterUser] = useState('');
   const [filterKategori, setFilterKategori] = useState('');
-  const [filterAction,   setFilterAction]   = useState('');
-  const [page,           setPage]           = useState(1);
-  const [expandedId,     setExpandedId]     = useState(null);
+  const [filterActionType, setFilterActionType] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [page, setPage] = useState(1);
+  const [expanded, setExpanded] = useState(null);
 
-  const allLogs = useMemo(() => loadActivityLog(), []);
+  const logs = loadActivityLog().slice().reverse(); // newest first
 
-  // unique users from logs
-  const logUsers = useMemo(() => {
-    const map = {};
-    allLogs.forEach(l => { if (!map[l.userId]) map[l.userId] = l.userName; });
-    return Object.entries(map).map(([id, name]) => ({ id, name }));
-  }, [allLogs]);
+  // Unique users from log
+  const userNames = [...new Set(logs.map(l => l.userName))].sort();
 
   const filtered = useMemo(() => {
-    return allLogs.filter(l => {
-      if (filterUser && l.userId !== filterUser) return false;
+    return logs.filter(l => {
+      if (filterUser && l.userName !== filterUser) return false;
       if (filterKategori && l.kategori !== filterKategori) return false;
-      if (filterAction && l.actionType !== filterAction) return false;
-      if (filterDateFrom) {
-        const logDate = l.timestamp.slice(0,10);
-        if (logDate < filterDateFrom) return false;
-      }
-      if (filterDateTo) {
-        const logDate = l.timestamp.slice(0,10);
-        if (logDate > filterDateTo) return false;
-      }
+      if (filterActionType && l.actionType !== filterActionType) return false;
+      if (dateFrom && l.timestamp.slice(0, 10) < dateFrom) return false;
+      if (dateTo && l.timestamp.slice(0, 10) > dateTo) return false;
       return true;
     });
-  }, [allLogs, filterUser, filterKategori, filterAction, filterDateFrom, filterDateTo]);
+  }, [logs, filterUser, filterKategori, filterActionType, dateFrom, dateTo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const paginated  = filtered.slice((page-1)*PAGE_SIZE, page*PAGE_SIZE);
+  const safePage = Math.min(page, totalPages);
+  const pageItems = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
-  function resetFilters() {
-    setFilterUser(''); setFilterDateFrom(''); setFilterDateTo('');
-    setFilterKategori(''); setFilterAction(''); setPage(1);
-  }
+  const resetFilters = () => {
+    setFilterUser(''); setFilterKategori(''); setFilterActionType('');
+    setDateFrom(''); setDateTo(''); setPage(1);
+  };
 
-  function handleFilterChange(setter) {
-    return (e) => { setter(e.target.value); setPage(1); };
-  }
+  const hasFilter = filterUser || filterKategori || filterActionType || dateFrom || dateTo;
 
-  const activeFilters = [
-    filterUser     && { label: `User: ${logUsers.find(u=>u.id===filterUser)?.name||filterUser}`, clear: ()=>setFilterUser('') },
-    filterKategori && { label: `Kategori: ${filterKategori}`, clear: ()=>setFilterKategori('') },
-    filterAction   && { label: `Aksi: ${filterAction}`,       clear: ()=>setFilterAction('') },
-    filterDateFrom && { label: `Dari: ${filterDateFrom}`,     clear: ()=>setFilterDateFrom('') },
-    filterDateTo   && { label: `Sampai: ${filterDateTo}`,     clear: ()=>setFilterDateTo('') },
-  ].filter(Boolean);
-
-  function formatTimestamp(iso) {
+  const fmtTs = (ts) => {
     try {
-      const d = new Date(iso);
-      return {
-        date: d.toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}),
-        time: d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),
-      };
-    } catch { return { date: '-', time: '-' }; }
-  }
+      const d = new Date(ts);
+      return d.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' ' +
+             d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    } catch { return ts; }
+  };
 
   return (
     <div className="space-y-4">
-      {/* Filters */}
-      <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-3">
-        <h3 className="text-sm font-semibold text-gray-700">Filter</h3>
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-          <select value={filterUser} onChange={handleFilterChange(setFilterUser)}
-            className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300">
-            <option value="">Semua User</option>
-            {logUsers.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}
-          </select>
-          <select value={filterKategori} onChange={handleFilterChange(setFilterKategori)}
-            className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300">
-            <option value="">Semua Kategori</option>
-            {LOG_KATEGORI.map(k=><option key={k} value={k}>{k}</option>)}
-          </select>
-          <select value={filterAction} onChange={handleFilterChange(setFilterAction)}
-            className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300">
-            <option value="">Semua Action</option>
-            {['CREATE','UPDATE','DELETE'].map(a=><option key={a} value={a}>{a}</option>)}
-          </select>
-          <input type="date" value={filterDateFrom} onChange={handleFilterChange(setFilterDateFrom)}
-            placeholder="Dari tanggal"
-            className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
-          <input type="date" value={filterDateTo} onChange={handleFilterChange(setFilterDateTo)}
-            placeholder="Sampai tanggal"
-            className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-bold text-gray-800">Activity Log</h2>
+          <p className="text-sm text-gray-500">
+            Menampilkan {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} dari {filtered.length} aktivitas
+          </p>
         </div>
+        <Btn variant="secondary" size="sm" onClick={() => exportActivityLogToExcel(filtered)}>Export Excel</Btn>
+      </div>
 
+      {/* Filters */}
+      <div className="bg-white rounded-xl border border-gray-200 p-4">
+        <div className="flex items-center gap-3 flex-wrap">
+          <select value={filterUser} onChange={e => { setFilterUser(e.target.value); setPage(1); }}
+            className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+            <option value="">Semua User</option>
+            {userNames.map(n => <option key={n} value={n}>{n}</option>)}
+          </select>
+          <select value={filterKategori} onChange={e => { setFilterKategori(e.target.value); setPage(1); }}
+            className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+            <option value="">Semua Kategori</option>
+            {Object.values(LOG_KATEGORI).map(k => <option key={k} value={k}>{k}</option>)}
+          </select>
+          <select value={filterActionType} onChange={e => { setFilterActionType(e.target.value); setPage(1); }}
+            className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+            <option value="">Semua Action</option>
+            {['CREATE', 'UPDATE', 'DELETE'].map(a => <option key={a} value={a}>{a}</option>)}
+          </select>
+          <input type="date" value={dateFrom} onChange={e => { setDateFrom(e.target.value); setPage(1); }}
+            className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+          <input type="date" value={dateTo} onChange={e => { setDateTo(e.target.value); setPage(1); }}
+            className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+          {hasFilter && <Btn variant="ghost" size="sm" onClick={resetFilters}>✕ Reset Filter</Btn>}
+        </div>
         {/* Active filter chips */}
-        {activeFilters.length > 0 && (
-          <div className="flex flex-wrap gap-2 items-center">
-            {activeFilters.map((f, i) => (
-              <span key={i} className="inline-flex items-center gap-1 bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full">
-                {f.label}
-                <button onClick={f.clear} className="hover:text-red-600 font-bold">×</button>
-              </span>
-            ))}
-            <button onClick={resetFilters} className="text-xs text-gray-400 hover:text-red-500">Reset semua</button>
+        {hasFilter && (
+          <div className="flex gap-2 flex-wrap mt-2">
+            {filterUser && <span className="bg-blue-100 text-blue-700 text-xs px-2 py-0.5 rounded-full">User: {filterUser}</span>}
+            {filterKategori && <span className="bg-purple-100 text-purple-700 text-xs px-2 py-0.5 rounded-full">Kategori: {filterKategori}</span>}
+            {filterActionType && <span className={`text-xs px-2 py-0.5 rounded-full ${ACTION_TYPE_COLOR[filterActionType]}`}>{filterActionType}</span>}
+            {dateFrom && <span className="bg-gray-100 text-gray-600 text-xs px-2 py-0.5 rounded-full">Dari: {dateFrom}</span>}
+            {dateTo && <span className="bg-gray-100 text-gray-600 text-xs px-2 py-0.5 rounded-full">Sampai: {dateTo}</span>}
           </div>
         )}
       </div>
 
-      {/* Toolbar */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-500">
-          Menampilkan <strong>{(page-1)*PAGE_SIZE+1}–{Math.min(page*PAGE_SIZE, filtered.length)}</strong> dari <strong>{filtered.length}</strong> aktivitas
-        </p>
-        <Btn variant="outline" size="sm" onClick={() => exportActivityLogToExcel(filtered)}>📊 Export Excel</Btn>
-      </div>
-
-      {/* Table */}
-      <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-        {paginated.length === 0 ? (
-          <div className="text-center py-12 text-gray-400">
-            <p className="text-4xl mb-2">📋</p>
-            <p>Tidak ada aktivitas ditemukan</p>
-          </div>
+      {/* Log table */}
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        {pageItems.length === 0 ? (
+          <div className="text-center py-12 text-gray-400 text-sm">Tidak ada aktivitas ditemukan</div>
         ) : (
           <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-gray-50 text-gray-600 text-xs">
-                <th className="px-4 py-3 text-left">User</th>
-                <th className="px-4 py-3 text-left">Aksi</th>
-                <th className="px-4 py-3 text-left">Tanggal</th>
-                <th className="px-4 py-3 text-left">Waktu</th>
+            <thead className="bg-gray-50 border-b">
+              <tr>
+                {['Waktu', 'User', 'Action', 'Kategori', 'Aksi', 'Referensi'].map(h => (
+                  <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-gray-600">{h}</th>
+                ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {paginated.map(log => {
-                const { date, time } = formatTimestamp(log.timestamp);
-                const isExpanded = expandedId === log.id;
-                return (
-                  <React.Fragment key={log.id}>
-                    <tr className="hover:bg-gray-50 cursor-pointer" onClick={() => setExpandedId(isExpanded ? null : log.id)}>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-gray-800">{log.userName}</p>
-                        <div className="flex items-center gap-1 mt-0.5">
-                          <span className="text-xs text-gray-400">{log.userRole}</span>
-                          <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${ACTION_TYPE_COLOR[log.actionType]||'bg-gray-100 text-gray-700'}`}>{log.actionType}</span>
+              {pageItems.map(l => (
+                <React.Fragment key={l.id}>
+                  <tr
+                    className="hover:bg-gray-50 cursor-pointer"
+                    onClick={() => setExpanded(expanded === l.id ? null : l.id)}
+                  >
+                    <td className="px-3 py-2 text-xs text-gray-500 whitespace-nowrap">{fmtTs(l.timestamp)}</td>
+                    <td className="px-3 py-2">
+                      <span className="font-medium text-gray-800 text-xs">{l.userName}</span>
+                      <span className="ml-1 text-gray-400 text-xs">({l.userRole})</span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <Badge label={l.actionType} className={ACTION_TYPE_COLOR[l.actionType]} />
+                    </td>
+                    <td className="px-3 py-2 text-xs text-gray-500">{l.kategori}</td>
+                    <td className="px-3 py-2 text-xs text-gray-700">{l.aksi}</td>
+                    <td className="px-3 py-2 text-xs text-gray-400">{l.referensiLabel}</td>
+                  </tr>
+                  {expanded === l.id && (
+                    <tr className="bg-blue-50">
+                      <td colSpan={6} className="px-4 py-3">
+                        <div className="text-xs space-y-1">
+                          <div><span className="font-semibold text-gray-500 w-24 inline-block">Old Value:</span><span className="text-gray-700 font-mono">{l.oldValue || '—'}</span></div>
+                          <div><span className="font-semibold text-gray-500 w-24 inline-block">New Value:</span><span className="text-gray-700 font-mono">{l.newValue || '—'}</span></div>
+                          <div><span className="font-semibold text-gray-500 w-24 inline-block">Session ID:</span><span className="text-gray-400 font-mono">{l.sessionId}</span></div>
+                          <div><span className="font-semibold text-gray-500 w-24 inline-block">Record ID:</span><span className="text-gray-400 font-mono">{l.referensiId}</span></div>
                         </div>
                       </td>
-                      <td className="px-4 py-3">
-                        <p className="text-gray-800">{log.aksi}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">{log.kategori} · {log.referensiLabel}</p>
-                      </td>
-                      <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{date}</td>
-                      <td className="px-4 py-3 text-gray-600 whitespace-nowrap font-mono text-xs">{time}</td>
                     </tr>
-                    {isExpanded && (
-                      <tr className="bg-blue-50">
-                        <td colSpan={4} className="px-4 py-3">
-                          <div className="grid grid-cols-2 gap-3 text-xs">
-                            <div>
-                              <p className="text-gray-500 font-medium mb-1">Old Value</p>
-                              <p className="bg-white rounded px-2 py-1 text-gray-700 border border-gray-200">{log.oldValue||'—'}</p>
-                            </div>
-                            <div>
-                              <p className="text-gray-500 font-medium mb-1">New Value</p>
-                              <p className="bg-white rounded px-2 py-1 text-gray-700 border border-gray-200">{log.newValue||'—'}</p>
-                            </div>
-                            <div>
-                              <p className="text-gray-500 font-medium mb-1">Referensi ID</p>
-                              <p className="text-gray-600 font-mono">{log.referensiId||'—'}</p>
-                            </div>
-                            <div>
-                              <p className="text-gray-500 font-medium mb-1">Session ID</p>
-                              <p className="text-gray-600 font-mono">{log.sessionId||'—'}</p>
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })}
+                  )}
+                </React.Fragment>
+              ))}
             </tbody>
           </table>
         )}
@@ -193,10 +150,10 @@ export default function ActivityLog({ users }) {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <Btn variant="outline" size="sm" onClick={() => setPage(p=>Math.max(1,p-1))} disabled={page===1}>← Sebelumnya</Btn>
-          <span className="text-sm text-gray-600">Halaman <strong>{page}</strong> dari <strong>{totalPages}</strong></span>
-          <Btn variant="outline" size="sm" onClick={() => setPage(p=>Math.min(totalPages,p+1))} disabled={page===totalPages}>Berikutnya →</Btn>
+        <div className="flex items-center justify-center gap-3">
+          <Btn variant="secondary" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={safePage === 1}>← Sebelumnya</Btn>
+          <span className="text-sm text-gray-500">Halaman {safePage} dari {totalPages}</span>
+          <Btn variant="secondary" size="sm" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={safePage === totalPages}>Berikutnya →</Btn>
         </div>
       )}
     </div>

@@ -1,244 +1,548 @@
 import * as XLSX from 'xlsx';
-import { SEED_USERS, SEED_SPKS, BILLING_STATUS, AT_RISK_PHASE } from './constants';
+import { LS, SECURITY, DEMO_USERS, DEMO_PASSWORDS } from './constants';
 
-// ─── Tax ──────────────────────────────────────────────────────────────────────
-export function calcTax(dpp) {
-  const vat = Math.round(dpp * 0.11);
-  const pph23 = Math.round(dpp * 0.02);
-  const totalInvoice = dpp + vat;
-  const feeAE = Math.round((dpp - pph23) * 0.01);
-  return { vat, pph23, totalInvoice, feeAE };
-}
-export function formatRupiah(n) {
-  if (!n && n !== 0) return 'Rp 0';
-  return 'Rp ' + Number(n).toLocaleString('id-ID');
-}
-export function today() { const d = new Date(); d.setHours(0,0,0,0); return d; }
-export function parseDateStr(str) { return str ? new Date(str + 'T00:00:00') : null; }
-export function diffDays(dateStr) {
-  const d = parseDateStr(dateStr);
-  if (!d) return null;
-  return Math.floor((today() - d) / 86400000);
-}
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECURITY UTILS
+// ═══════════════════════════════════════════════════════════════════════════════
 
-// ─── Faktur Expiry ────────────────────────────────────────────────────────────
-export function getFakturExpiry(tanggalFaktur) {
-  if (!tanggalFaktur) return null;
-  const d = parseDateStr(tanggalFaktur);
-  if (!d) return null;
-  const nextMonth = d.getMonth() + 1;
-  const year = nextMonth > 11 ? d.getFullYear() + 1 : d.getFullYear();
-  const month = nextMonth > 11 ? 0 : nextMonth;
-  return new Date(year, month, 10);
-}
-export function getFakturSisaHari(tanggalFaktur) {
-  const expiry = getFakturExpiry(tanggalFaktur);
-  if (!expiry) return null;
-  return Math.floor((expiry - today()) / 86400000);
-}
-export function getFakturExpiryLabel(tanggalFaktur) {
-  const expiry = getFakturExpiry(tanggalFaktur);
-  const sisa = getFakturSisaHari(tanggalFaktur);
-  if (expiry === null || sisa === null) return null;
-  const expiryStr = expiry.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-  if (sisa < 0)  return { text: `EXPIRED (sejak ${expiryStr})`, urgency: 'EXPIRED' };
-  if (sisa === 0) return { text: `Jatuh tempo hari ini (${expiryStr})`, urgency: 'TODAY' };
-  if (sisa <= 3)  return { text: `Berlaku s.d. ${expiryStr} (sisa ${sisa} hari) — KRITIS`, urgency: 'CRITICAL' };
-  if (sisa <= 10) return { text: `Berlaku s.d. ${expiryStr} (sisa ${sisa} hari)`, urgency: 'WARNING' };
-  return { text: `Berlaku s.d. ${expiryStr} (sisa ${sisa} hari)`, urgency: 'SAFE' };
-}
+/**
+ * [SEC-FIX] Sanitize string: strip HTML tags to prevent stored XSS.
+ * React JSX auto-escapes rendering, but we sanitize at storage time for defense-in-depth.
+ */
+export const sanitizeString = (val) => {
+  if (typeof val !== 'string') return val;
+  return val
+    .replace(/<[^>]*>/g, '')           // strip HTML tags
+    .replace(/javascript:/gi, '')       // strip js: protocol
+    .replace(/on\w+\s*=/gi, '')        // strip event handlers
+    .trim();
+};
 
-// ─── Billing Plan ─────────────────────────────────────────────────────────────
-export function getBillingAtRisk(entry) {
-  if (entry.status === BILLING_STATUS.DIBUAT) return null;
-  const diff = diffDays(entry.estimasiTanggal);
-  if (diff === null) return null;
-  if (diff > 0)  return { phase: AT_RISK_PHASE.OVERDUE, daysLate: diff };
-  if (diff === 0) return { phase: AT_RISK_PHASE.DUE_TODAY, daysLate: 0 };
-  if (diff >= -7) return { phase: AT_RISK_PHASE.UPCOMING, daysLate: diff };
-  return null;
-}
-export function refreshBillingStatuses(spk) {
-  if (!spk.billingPlan) return spk;
-  const updated = spk.billingPlan.map(entry => {
-    if (entry.status === BILLING_STATUS.DIBUAT) return entry;
-    const diff = diffDays(entry.estimasiTanggal);
-    return { ...entry, status: diff !== null && diff > 0 ? BILLING_STATUS.OVERDUE : BILLING_STATUS.BELUM };
-  });
-  return { ...spk, billingPlan: updated };
-}
-export function getSpkAtRiskSummary(spk) {
-  const counts = { overdue: 0, dueToday: 0, upcoming: 0 };
-  if (!spk.billingPlan || spk.status !== 'Aktif') return counts;
-  spk.billingPlan.forEach(entry => {
-    const risk = getBillingAtRisk(entry);
-    if (!risk) return;
-    if (risk.phase === AT_RISK_PHASE.OVERDUE)   counts.overdue++;
-    else if (risk.phase === AT_RISK_PHASE.DUE_TODAY) counts.dueToday++;
-    else if (risk.phase === AT_RISK_PHASE.UPCOMING)  counts.upcoming++;
-  });
-  return counts;
-}
-export function getAllAtRiskEntries(spks) {
-  const result = [];
-  spks.forEach(spk => {
-    if (spk.status !== 'Aktif') return;
-    (spk.billingPlan || []).forEach(entry => {
-      const risk = getBillingAtRisk(entry);
-      if (risk) result.push({ spk, entry, risk });
+/**
+ * [SEC-FIX] Prevent Excel formula injection.
+ * Prefix cells starting with = + - @ with a single quote to force text.
+ */
+export const sanitizeForExcel = (val) => {
+  if (typeof val !== 'string') return val;
+  const dangerous = ['=', '+', '-', '@', '\t', '\r'];
+  if (dangerous.includes(val.charAt(0))) return "'" + val;
+  return val;
+};
+
+/**
+ * [SEC-FIX] Parse nominal safely — always parseFloat, never string replace.
+ * Fixes the historical bug where replace(/\D/g,'') truncated decimals.
+ */
+export const parseNominal = (val) => {
+  if (val === null || val === undefined || val === '') return 0;
+  const n = parseFloat(String(val).replace(/,/g, '.'));
+  return isNaN(n) ? 0 : Math.max(0, n); // reject negatives
+};
+
+/**
+ * [SEC-FIX] Generate a simple session ID (random, not guessable).
+ */
+export const generateSessionId = () => {
+  const arr = new Uint8Array(16);
+  window.crypto.getRandomValues(arr);
+  return 'sess_' + Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
+};
+
+/**
+ * [SEC-FIX] Generate record integrity checksum (lightweight, not cryptographic — 
+ * deters casual DevTools manipulation, documents tampering in Activity Log).
+ */
+export const computeChecksum = (obj) => {
+  const str = JSON.stringify(obj, Object.keys(obj).sort());
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    hash = ((hash << 5) - hash) + ch;
+    hash |= 0;
+  }
+  return (hash >>> 0).toString(16);
+};
+
+export const verifyChecksum = (obj) => {
+  const { _checksum, ...rest } = obj;
+  if (!_checksum) return false; // no checksum = tampered
+  return computeChecksum(rest) === _checksum;
+};
+
+export const addChecksum = (obj) => {
+  const { _checksum: _old, ...rest } = obj; // remove old before recomputing
+  return { ...rest, _checksum: computeChecksum(rest) };
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// LOGIN LOCKOUT  [SEC-FIX: brute force prevention]
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export const getLoginAttempts = (email) => {
+  try {
+    const all = JSON.parse(localStorage.getItem(LS.LOGIN_ATTEMPTS) || '{}');
+    return all[email] || { count: 0, lockedUntil: null };
+  } catch { return { count: 0, lockedUntil: null }; }
+};
+
+export const recordFailedLogin = (email) => {
+  try {
+    const all = JSON.parse(localStorage.getItem(LS.LOGIN_ATTEMPTS) || '{}');
+    const cur = all[email] || { count: 0, lockedUntil: null };
+    const newCount = cur.count + 1;
+    all[email] = {
+      count: newCount,
+      lockedUntil: newCount >= SECURITY.MAX_LOGIN_ATTEMPTS
+        ? Date.now() + SECURITY.LOCKOUT_MINUTES * 60 * 1000
+        : cur.lockedUntil,
+    };
+    localStorage.setItem(LS.LOGIN_ATTEMPTS, JSON.stringify(all));
+    return all[email];
+  } catch { return { count: 1, lockedUntil: null }; }
+};
+
+export const clearLoginAttempts = (email) => {
+  try {
+    const all = JSON.parse(localStorage.getItem(LS.LOGIN_ATTEMPTS) || '{}');
+    delete all[email];
+    localStorage.setItem(LS.LOGIN_ATTEMPTS, JSON.stringify(all));
+  } catch { /* noop */ }
+};
+
+export const isLockedOut = (email) => {
+  const { lockedUntil } = getLoginAttempts(email);
+  if (!lockedUntil) return false;
+  if (Date.now() < lockedUntil) return true;
+  clearLoginAttempts(email); // auto-expire
+  return false;
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// AUTH  [SEC-FIX: integrity-aware session]
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export const seedUsers = () => {
+  const existing = localStorage.getItem(LS.USERS);
+  if (!existing) {
+    localStorage.setItem(LS.USERS, JSON.stringify(DEMO_USERS));
+  }
+};
+
+export const loadUsers = () => {
+  try { return JSON.parse(localStorage.getItem(LS.USERS) || '[]'); }
+  catch { return []; }
+};
+
+export const saveUsers = (users) => {
+  localStorage.setItem(LS.USERS, JSON.stringify(users));
+};
+
+/**
+ * [SEC-FIX] Login: lockout check, verify password, store minimal session.
+ * Session stores userId + sessionId + timestamps. Role is re-read from users store on every load.
+ */
+export const attemptLogin = (email, password) => {
+  if (isLockedOut(email)) {
+    const { lockedUntil } = getLoginAttempts(email);
+    const mins = Math.ceil((lockedUntil - Date.now()) / 60000);
+    return { ok: false, error: `Akun terkunci ${mins} menit lagi akibat terlalu banyak percobaan gagal.` };
+  }
+  const users = loadUsers();
+  const user = users.find(u => u.email === email && u.active);
+  if (!user) {
+    recordFailedLogin(email);
+    return { ok: false, error: 'Email atau password salah.' };
+  }
+  // In a real app: bcrypt.compare(password, user.passwordHash)
+  // Demo: use DEMO_PASSWORDS map
+  const correctPassword = DEMO_PASSWORDS[email];
+  // For users added via User Management, use stored plaintext stub in passwordHash for now
+  const passwordMatch = correctPassword
+    ? password === correctPassword
+    : password === user.passwordHash;
+  if (!passwordMatch) {
+    const attempt = recordFailedLogin(email);
+    const remaining = SECURITY.MAX_LOGIN_ATTEMPTS - attempt.count;
+    if (remaining <= 0) return { ok: false, error: `Akun terkunci ${SECURITY.LOCKOUT_MINUTES} menit akibat terlalu banyak percobaan gagal.` };
+    return { ok: false, error: `Email atau password salah. Sisa percobaan: ${remaining}` };
+  }
+  clearLoginAttempts(email);
+  const sessionId = generateSessionId();
+  const now = Date.now();
+  const session = { userId: user.id, sessionId, loginAt: now, lastActivity: now };
+  sessionStorage.setItem(LS.SESSION, JSON.stringify(session)); // [SEC-FIX] sessionStorage resets on tab close
+  // update lastLogin
+  const updatedUsers = users.map(u => u.id === user.id ? { ...u, lastLogin: new Date().toISOString() } : u);
+  saveUsers(updatedUsers);
+  return { ok: true, session };
+};
+
+/**
+ * [SEC-FIX] Get current user — always re-read role from users store, never trust session role.
+ * Validates session timeout.
+ */
+export const getCurrentUser = () => {
+  try {
+    const raw = sessionStorage.getItem(LS.SESSION);
+    if (!raw) return null;
+    const session = JSON.parse(raw);
+    const now = Date.now();
+    // Check absolute session max (8h)
+    if (now - session.loginAt > SECURITY.SESSION_MAX_MS) {
+      sessionStorage.removeItem(LS.SESSION);
+      return null;
+    }
+    // Check inactivity timeout (30min)
+    if (now - session.lastActivity > SECURITY.SESSION_TIMEOUT_MS) {
+      sessionStorage.removeItem(LS.SESSION);
+      return null;
+    }
+    // [SEC-FIX] Re-read role from users store — never trust session-stored role
+    const users = loadUsers();
+    const user = users.find(u => u.id === session.userId && u.active);
+    if (!user) { sessionStorage.removeItem(LS.SESSION); return null; }
+    // Update lastActivity
+    sessionStorage.setItem(LS.SESSION, JSON.stringify({ ...session, lastActivity: now }));
+    return { ...user, sessionId: session.sessionId };
+  } catch { return null; }
+};
+
+export const logout = () => {
+  sessionStorage.removeItem(LS.SESSION);
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SPK DATA
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export const loadSPK = () => {
+  try { return JSON.parse(localStorage.getItem(LS.SPK) || '[]'); }
+  catch { return []; }
+};
+
+/**
+ * [SEC-FIX] Save SPK with checksum on each record and sanitized string fields.
+ */
+export const saveSPK = (data) => {
+  const sanitized = data.map(spk => {
+    const clean = { ...spk };
+    // Sanitize key text fields
+    ['namaClient','judulSPK','nomorSPK','namaPIC','groupClient','alamatClient','namaSales','deskripsi','rekeningPembayaran'].forEach(f => {
+      if (typeof clean[f] === 'string') clean[f] = sanitizeString(clean[f]);
     });
+    if (Array.isArray(clean.talents)) {
+      clean.talents = clean.talents.map(t => ({
+        ...t,
+        nama: sanitizeString(t.nama || ''),
+      }));
+    }
+    return addChecksum(clean);
   });
-  const phaseOrder = { Overdue: 0, 'Due Today': 1, Upcoming: 2 };
-  result.sort((a, b) => {
-    const po = phaseOrder[a.risk.phase] - phaseOrder[b.risk.phase];
-    return po !== 0 ? po : (a.entry.estimasiTanggal || '').localeCompare(b.entry.estimasiTanggal || '');
-  });
-  return result;
-}
+  localStorage.setItem(LS.SPK, JSON.stringify(sanitized));
+};
 
-// ─── Aging ────────────────────────────────────────────────────────────────────
-export function getAgingBucket(days) {
+/**
+ * [SEC-FIX] Load SPK with tamper detection.
+ * Returns data with a _tampered flag on records that fail checksum.
+ */
+export const loadSPKWithIntegrityCheck = () => {
+  const data = loadSPK();
+  return data.map(spk => {
+    if (!verifyChecksum(spk)) {
+      return { ...spk, _tampered: true };
+    }
+    return spk;
+  });
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ACTIVITY LOG  [SEC-FIX: immutability enforced, no UI delete/edit]
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export const loadActivityLog = () => {
+  try { return JSON.parse(localStorage.getItem(LS.LOG) || '[]'); }
+  catch { return []; }
+};
+
+/**
+ * [SEC-FIX] addActivityLog — append-only. Never exposes edit/delete.
+ * Sanitizes aksi, oldValue, newValue before storing.
+ */
+export const addActivityLog = ({ userId, userName, userRole, sessionId, actionType, kategori, aksi, oldValue = '', newValue = '', referensiId = '', referensiLabel = '' }) => {
+  const entry = {
+    id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+    timestamp: new Date().toISOString(),
+    sessionId: sessionId || '',
+    userId,
+    userName: sanitizeString(userName),
+    userRole,
+    actionType,
+    kategori,
+    aksi: sanitizeString(aksi),
+    oldValue: typeof oldValue === 'object' ? JSON.stringify(oldValue) : sanitizeString(String(oldValue)),
+    newValue: typeof newValue === 'object' ? JSON.stringify(newValue) : sanitizeString(String(newValue)),
+    referensiId,
+    referensiLabel: sanitizeString(String(referensiLabel)),
+  };
+  const existing = loadActivityLog();
+  existing.push(entry);
+  localStorage.setItem(LS.LOG, JSON.stringify(existing));
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CALCULATIONS  [SEC-FIX: always derive from source, parseFloat everywhere]
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export const calcInvoice = (dpp) => {
+  const d = parseNominal(dpp);
+  const vat = Math.round(d * 0.11);
+  const pph23 = Math.round(d * 0.02);
+  const total = d + vat;
+  const feeAE = Math.round((d - pph23) * 0.01);
+  return { dpp: d, vat, pph23, total, feeAE };
+};
+
+export const formatRp = (n) => {
+  const num = parseNominal(n);
+  return 'Rp ' + num.toLocaleString('id-ID');
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DATE / AGING
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export const diffDays = (dateStr) => {
+  if (!dateStr) return null;
+  const d = new Date(dateStr);
+  if (isNaN(d)) return null;
+  return Math.floor((Date.now() - d.getTime()) / 86400000);
+};
+
+export const getAgingBucket = (days) => {
+  if (days === null) return '-';
   if (days <= 30) return '0-30';
   if (days <= 60) return '31-60';
   if (days <= 90) return '61-90';
   return '>90';
-}
-export function getAgingColor(days) {
+};
+
+export const getAgingColor = (days) => {
+  if (days === null) return '';
   if (days <= 30) return 'text-green-700';
   if (days <= 60) return 'text-yellow-700';
   if (days <= 90) return 'text-orange-600';
   return 'text-red-700';
-}
+};
 
-// ─── ID & Session ─────────────────────────────────────────────────────────────
-export function genId() {
-  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-}
+export const getFakturStatus = (tanggalFaktur) => {
+  if (!tanggalFaktur) return null;
+  const fakturDate = new Date(tanggalFaktur);
+  const expired = new Date(fakturDate.getFullYear(), fakturDate.getMonth() + 1, 10);
+  const sisa = Math.ceil((expired - Date.now()) / 86400000);
+  let status;
+  if (sisa < 0) status = 'Expired';
+  else if (sisa === 0) status = 'Jatuh Tempo';
+  else if (sisa <= 3) status = 'Kritis';
+  else if (sisa <= 7) status = 'Segera Expired';
+  else status = 'Berlaku';
+  return { sisa, status, tanggalExpired: expired.toISOString().split('T')[0] };
+};
 
-// ─── Activity Log ─────────────────────────────────────────────────────────────
-export function loadActivityLog() {
-  try { const v = localStorage.getItem('spk_activity_log'); return v ? JSON.parse(v) : []; }
-  catch { return []; }
-}
-function saveActivityLog(logs) {
-  try { localStorage.setItem('spk_activity_log', JSON.stringify(logs)); } catch {}
-}
-export function addActivityLog({ userId, userName, userRole, sessionId, actionType, kategori, aksi, oldValue = '', newValue = '', referensiId = '', referensiLabel = '' }) {
-  const logs = loadActivityLog();
-  const entry = {
-    id: genId(),
-    timestamp: new Date().toISOString(),
-    sessionId: sessionId || '',
-    userId, userName, userRole,
-    actionType, kategori, aksi,
-    oldValue: String(oldValue),
-    newValue: String(newValue),
-    referensiId: String(referensiId),
-    referensiLabel: String(referensiLabel),
-  };
-  saveActivityLog([entry, ...logs]);
-}
+// ═══════════════════════════════════════════════════════════════════════════════
+// EXPORT EXCEL  [SEC-FIX: formula injection sanitization applied]
+// ═══════════════════════════════════════════════════════════════════════════════
 
-// ─── localStorage ─────────────────────────────────────────────────────────────
-function lsGet(key, fallback) {
-  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
-  catch { return fallback; }
-}
-function lsSet(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch {} }
-
-export function loadUsers()   { return lsGet('spk_users', SEED_USERS); }
-export function saveUsers(u)  { lsSet('spk_users', u); }
-export function loadSPKs()    { return lsGet('spk_data', SEED_SPKS).map(spk => refreshBillingStatuses(spk)); }
-export function saveSPKs(s)   { lsSet('spk_data', s); }
-export function loadSession() { return lsGet('spk_session', null); }
-export function saveSession(u){ lsSet('spk_session', u); }
-export function clearSession(){ localStorage.removeItem('spk_session'); }
-
-// ─── Excel Exports ────────────────────────────────────────────────────────────
-export function exportSPKsToExcel(spks) {
-  const rows = spks.map(s => ({
-    'Nomor SPK': s.nomorSPK, 'Judul SPK': s.judulSPK, 'Status SPK': s.status,
-    'Nama Client': s.namaClient, 'Jenis Client': s.jenisClient, 'Nama PIC': s.namaPIC,
-    'Nama Sales': s.namaSales, 'Talent': (s.talents||[]).map(t=>t.nama).join(', '),
-    'Onboard (Pertama)': (s.talents||[])[0]?.onboard||'',
-    'Periode SPK': s.periodeStart&&s.periodeEnd?`${s.periodeStart} - ${s.periodeEnd}`:'',
-    'Nominal SPK': s.nominalSPK||0, 'Jenis Tagihan': s.jenisPembayaran,
-    'Tanggal Diterima': s.tanggalDiterima, 'Jumlah Invoice': (s.invoices||[]).length,
-    'Total Terbayar': (s.invoices||[]).reduce((sum,inv)=>sum+(inv.payment?.nominalDiterima||0),0),
+export const exportSPKToExcel = (spkList) => {
+  const rows = spkList.map(s => ({
+    'Nomor SPK': sanitizeForExcel(s.nomorSPK || ''),
+    'Judul SPK': sanitizeForExcel(s.judulSPK || ''),
+    'Status SPK': s.status || '',
+    'Nama Client': sanitizeForExcel(s.namaClient || ''),
+    'Jenis Client': s.jenisClient || '',
+    'Nama PIC': sanitizeForExcel(s.namaPIC || ''),
+    'Nama Sales': sanitizeForExcel(s.namaSales || ''),
+    'Nama Talent': (s.talents || []).map(t => sanitizeForExcel(t.nama)).join(', '),
+    'Tanggal Onboard': s.talents?.[0]?.onboard || '',
+    'Nominal SPK': parseNominal(s.nominalSPK),
+    'Jenis Tagihan': s.jenisTagihan || '',
+    'Tanggal SPK Diterima': s.tanggalDiterima || '',
+    'Jumlah Invoice': (s.invoices || []).length,
+    'Total Terbayar': (s.invoices || []).reduce((a, i) => a + parseNominal(i.payment?.nominal), 0),
+    'Sisa Piutang': parseNominal(s.nominalSPK) - (s.invoices || []).reduce((a, i) => a + parseNominal(i.payment?.nominal), 0),
   }));
+  const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Daftar SPK');
-  XLSX.writeFile(wb, `SPKProgress_DaftarSPK_${new Date().toISOString().slice(0,10)}.xlsx`);
-}
+  XLSX.utils.book_append_sheet(wb, ws, 'Daftar SPK');
+  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  XLSX.writeFile(wb, `SPKProgress_DaftarSPK_${date}.xlsx`);
+};
 
-export function exportInvoicesToExcel(spks) {
+export const exportInvoiceToExcel = (spkList) => {
   const rows = [];
-  spks.forEach(s => {
-    (s.invoices||[]).forEach(inv => {
-      const agingDays = inv.deliveryDate ? diffDays(inv.deliveryDate) : null;
+  spkList.forEach(s => {
+    (s.invoices || []).forEach(inv => {
+      const aging = diffDays(inv.deliveryDate);
       rows.push({
-        'Nomor Invoice': inv.nomorInvoice, 'Nomor SPK': s.nomorSPK,
-        'Nama Client': s.namaClient, 'Nama Sales': s.namaSales, 'Termin ke-': inv.termin,
-        'Status Invoice': inv.status, 'Nominal DPP': inv.dpp,
-        'VAT (11%)': inv.vat, 'PPh 23 (2%)': inv.pph23, 'Total Invoice': inv.totalInvoice,
-        'Delivery Date': inv.deliveryDate, 'Umur Piutang (hari)': agingDays,
-        'Bucket Aging': agingDays!==null?getAgingBucket(agingDays):'',
-        'Nomor Faktur': inv.faktur?.nomorFaktur||'', 'Tanggal Faktur': inv.faktur?.tanggalFaktur||'',
-        'Jumlah Faktur Historis': (inv.fakturHistoris||[]).length,
-        'Nominal Diterima': inv.payment?.nominalDiterima||'',
-        'Tanggal Payment': inv.payment?.tanggalPayment||'',
-        'Fee AE': inv.payment?.feeAE||'', 'Status Fee AE': inv.payment?.statusFeeAE||'',
+        'Nomor Invoice': sanitizeForExcel(inv.nomorInvoice || ''),
+        'Nomor SPK': sanitizeForExcel(s.nomorSPK || ''),
+        'Nama Client': sanitizeForExcel(s.namaClient || ''),
+        'Nama Sales': sanitizeForExcel(s.namaSales || ''),
+        'Termin ke-': inv.termin || '',
+        'Status Invoice': inv.status || '',
+        'Nominal DPP': parseNominal(inv.dpp),
+        'VAT (11%)': parseNominal(inv.vat),
+        'PPh 23 (2%)': parseNominal(inv.pph23),
+        'Total Invoice': parseNominal(inv.total),
+        'Delivery Date': inv.deliveryDate || '',
+        'Umur Piutang (hari)': aging ?? '',
+        'Bucket Aging': aging !== null ? getAgingBucket(aging) : '',
+        'Nomor Faktur': sanitizeForExcel(inv.faktur?.nomorFaktur || ''),
+        'Tanggal Faktur': inv.faktur?.tanggalFaktur || '',
+        'Nominal Diterima': parseNominal(inv.payment?.nominal),
+        'Tanggal Payment': inv.payment?.tanggal || '',
+        'Fee AE': parseNominal(inv.feeAE),
+        'Status Fee AE': inv.feeAEStatus || '',
       });
     });
   });
+  const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Daftar Invoice');
-  XLSX.writeFile(wb, `SPKProgress_DaftarInvoice_${new Date().toISOString().slice(0,10)}.xlsx`);
-}
+  XLSX.utils.book_append_sheet(wb, ws, 'Daftar Invoice');
+  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  XLSX.writeFile(wb, `SPKProgress_DaftarInvoice_${date}.xlsx`);
+};
 
-export function exportAgingToExcel(spks) {
+export const exportAgingToExcel = (spkList) => {
   const rows = [];
-  spks.forEach(s => {
-    (s.invoices||[]).filter(inv=>inv.status!=='Done Payment').forEach(inv => {
-      const agingDays = inv.deliveryDate ? diffDays(inv.deliveryDate) : 0;
+  spkList.forEach(s => {
+    (s.invoices || []).filter(i => i.status !== 'Done Payment').forEach(inv => {
+      const aging = diffDays(inv.deliveryDate);
       rows.push({
-        'Nama Client': s.namaClient, 'Nomor SPK': s.nomorSPK,
-        'Nomor Invoice': inv.nomorInvoice, 'Termin ke-': inv.termin,
-        'Status Invoice': inv.status, 'DPP': inv.dpp, 'Total Invoice': inv.totalInvoice,
-        'Delivery Date': inv.deliveryDate, 'Umur Piutang (hari)': agingDays,
-        'Bucket Aging': getAgingBucket(agingDays),
+        'Nomor Invoice': sanitizeForExcel(inv.nomorInvoice || ''),
+        'Nama Client': sanitizeForExcel(s.namaClient || ''),
+        'Nama Sales': sanitizeForExcel(s.namaSales || ''),
+        'Delivery Date': inv.deliveryDate || '',
+        'Status Invoice': inv.status || '',
+        'Nominal DPP': parseNominal(inv.dpp),
+        'Total Invoice': parseNominal(inv.total),
+        'Umur Piutang (hari)': aging ?? '',
+        'Bucket Aging': aging !== null ? getAgingBucket(aging) : '',
+        'Nomor Faktur': sanitizeForExcel(inv.faktur?.nomorFaktur || ''),
       });
     });
   });
+  const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Aging Piutang');
-  XLSX.writeFile(wb, `SPKProgress_AgingPiutang_${new Date().toISOString().slice(0,10)}.xlsx`);
-}
+  XLSX.utils.book_append_sheet(wb, ws, 'Aging Piutang');
+  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  XLSX.writeFile(wb, `SPKProgress_AgingPiutang_${date}.xlsx`);
+};
 
-export function exportActivityLogToExcel(logs) {
+export const exportActivityLogToExcel = (logs) => {
   const rows = logs.map(l => ({
-    'Timestamp': new Date(l.timestamp).toLocaleString('id-ID'),
-    'Nama User': l.userName, 'Role': l.userRole,
-    'Action Type': l.actionType, 'Kategori': l.kategori, 'Aksi': l.aksi,
-    'Old Value': l.oldValue, 'New Value': l.newValue,
-    'Referensi': l.referensiLabel, 'Session ID': l.sessionId,
+    'Timestamp': l.timestamp,
+    'Nama User': sanitizeForExcel(l.userName),
+    'Role': l.userRole,
+    'Action Type': l.actionType,
+    'Kategori': l.kategori,
+    'Aksi': sanitizeForExcel(l.aksi),
+    'Old Value': sanitizeForExcel(l.oldValue || ''),
+    'New Value': sanitizeForExcel(l.newValue || ''),
+    'Referensi': sanitizeForExcel(l.referensiLabel || ''),
   }));
+  const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Activity Log');
-  XLSX.writeFile(wb, `SPKProgress_ActivityLog_${new Date().toISOString().slice(0,10)}.xlsx`);
-}
+  XLSX.utils.book_append_sheet(wb, ws, 'Activity Log');
+  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  XLSX.writeFile(wb, `SPKProgress_ActivityLog_${date}.xlsx`);
+};
 
-export function downloadTemplateSPK() {
-  const headers = ['Nama Client (*)','Jenis Client (*)','Nama PIC (*)','Nama Sales (*)','Nama Talent 1 (*)','Tanggal Onboard Talent 1 (*)','Nama Talent 2','Tanggal Onboard Talent 2','Nomor SPK','Nominal SPK','Jenis Tagihan','Status SPK'];
-  const example = ['PT Maju Bersama','BUMN','Budi Santoso','Andi Wijaya','Rizky Pratama','01/04/2026','Siti Rahayu','15/04/2026','SPK/2026/001','120000000','Bulanan','Draft'];
+// ═══════════════════════════════════════════════════════════════════════════════
+// IMPORT VALIDATION  [SEC-FIX: xlsx cellFormula disabled, MIME check, sanitize]
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * [SEC-FIX] Validate xlsx magic bytes: PK\x03\x04
+ */
+export const validateXlsxMagicBytes = async (file) => {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const arr = new Uint8Array(e.target.result);
+      // ZIP magic: 50 4B 03 04
+      resolve(arr[0] === 0x50 && arr[1] === 0x4B && arr[2] === 0x03 && arr[3] === 0x04);
+    };
+    reader.readAsArrayBuffer(file.slice(0, 4));
+  });
+};
+
+export const parseImportFile = async (file, currentUser) => {
+  const validMagic = await validateXlsxMagicBytes(file);
+  if (!validMagic) return { ok: false, error: 'File bukan format Excel (.xlsx) yang valid.' };
+
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        // [SEC-FIX] Disable formula evaluation to prevent formula injection from uploaded files
+        const wb = XLSX.read(e.target.result, { type: 'array', cellFormula: false, cellNF: false });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const raw = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+        const results = raw.slice(0, 500).map((row, idx) => { // cap at 500 rows
+          const errors = [];
+          if (!row['Nama Client']) errors.push('Nama Client wajib diisi');
+          if (!row['Jenis Client'] || !['BUMN', 'Swasta'].includes(row['Jenis Client'])) errors.push('Jenis Client harus BUMN atau Swasta');
+          if (!row['Nama PIC']) errors.push('Nama PIC wajib diisi');
+          if (!row['Nama Sales']) errors.push('Nama Sales wajib diisi');
+          if (!row['Nama Talent 1']) errors.push('Nama Talent 1 wajib diisi');
+
+          // [SEC-FIX] Sales can only import their own data
+          if (currentUser.role === 'Sales' && row['Nama Sales'] && row['Nama Sales'] !== currentUser.name) {
+            errors.push(`Nama Sales harus "${currentUser.name}" untuk akun Sales`);
+          }
+
+          // Sanitize all string values
+          const sanitized = {};
+          Object.keys(row).forEach(k => {
+            sanitized[k] = typeof row[k] === 'string' ? sanitizeString(row[k]) : row[k];
+          });
+
+          return { row: idx + 2, data: sanitized, errors, valid: errors.length === 0 };
+        });
+
+        resolve({ ok: true, results });
+      } catch (err) {
+        resolve({ ok: false, error: 'Gagal membaca file: ' + err.message });
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  });
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// TEMPLATE DOWNLOAD
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export const downloadTemplateSPK = () => {
+  const headers = ['Nama Client (*)', 'Jenis Client (*)', 'Nama PIC (*)', 'Nama Sales (*)', 'Nama Talent 1 (*)', 'Tanggal Onboard Talent 1 (*)', 'Nama Talent 2', 'Tanggal Onboard Talent 2', 'Nomor SPK', 'Nominal SPK', 'Jenis Tagihan', 'Status SPK'];
+  const example = ["'PT Maju Bersama", 'BUMN', 'Budi Santoso', 'Andi Wijaya', 'Rizky Pratama', '01/04/2026', 'Siti Rahayu', '15/04/2026', 'SPK/2026/001', 120000000, 'Bulanan', 'Draft'];
+  const ws = XLSX.utils.aoa_to_sheet([headers, example]);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, example]), 'Template SPK');
+  XLSX.utils.book_append_sheet(wb, ws, 'Template SPK');
   XLSX.writeFile(wb, 'Template_SPK_SPKProgress.xlsx');
-}
-export function downloadTemplateInvoice() {
-  const headers = ['Nomor SPK Terkait (*)','Nomor Invoice (*)','Termin ke- (*)','TOP (hari) (*)','Nominal DPP (*)','Delivery Date (*)','Nomor Resi'];
-  const example = ['SPK/2026/001','INV/2026/003','3','30','20000000','30/04/2026','JNE003'];
+};
+
+export const downloadTemplateInvoice = () => {
+  const headers = ['Nomor SPK (*)', 'Nomor Invoice (*)', 'Termin ke- (*)', 'TOP (hari) (*)', 'Nominal DPP (*)', 'Delivery Date (*)', 'Nomor Resi'];
+  const example = ['SPK/2026/001', 'INV/2026/001', 1, 30, 10000000, '01/05/2026', 'JNE123456'];
+  const ws = XLSX.utils.aoa_to_sheet([headers, example]);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, example]), 'Template Invoice');
+  XLSX.utils.book_append_sheet(wb, ws, 'Template Invoice');
   XLSX.writeFile(wb, 'Template_Invoice_SPKProgress.xlsx');
-}
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ID GENERATOR
+// ═══════════════════════════════════════════════════════════════════════════════
+export const newId = (prefix = 'id') => prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
