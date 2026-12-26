@@ -78,7 +78,7 @@ export const ACTION_TYPE_COLOR = {
 };
 export const LOG_KATEGORI = {
   SPK: 'SPK', INVOICE: 'Invoice', FAKTUR: 'Faktur Pajak',
-  PEMBAYARAN: 'Pembayaran', BILLING: 'Billing Plan', USER: 'User',
+  PEMBAYARAN: 'Pembayaran', BILLING: 'Billing Plan', USER: 'User', FEE_AE: 'Fee AE',
 };
 
 // ─── localStorage keys ────────────────────────────────────────────────────────
@@ -88,6 +88,7 @@ export const LS = {
   SESSION: 'spk_session',
   LOG: 'spk_activity_log',
   LOGIN_ATTEMPTS: 'spk_login_attempts',
+  FEE_AE: 'spk_fee_ae',
 };
 
 // ─── Security constants ───────────────────────────────────────────────────────

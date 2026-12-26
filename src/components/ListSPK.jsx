@@ -218,6 +218,7 @@ export default function ListSPK({ spkData, user, onSave }) {
       {detailSPK && (
         <ModalDetail
           spk={detailSPK}
+          spkData={spkData}
           user={user}
           onSave={handleDetailSave}
           onClose={() => setDetailSPK(null)}

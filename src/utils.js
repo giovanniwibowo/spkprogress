@@ -298,8 +298,7 @@ export const calcInvoice = (dpp) => {
   const vat = Math.round(d * 0.11);
   const pph23 = Math.round(d * 0.02);
   const total = d + vat;
-  const feeAE = Math.round((d - pph23) * 0.01);
-  return { dpp: d, vat, pph23, total, feeAE };
+  return { dpp: d, vat, pph23, total };
 };
 
 export const formatRp = (n) => {

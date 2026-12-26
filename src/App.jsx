@@ -5,6 +5,7 @@ import ListSPK from './components/ListSPK';
 import AgingPiutang from './components/AgingPiutang';
 import UserManagement from './components/UserManagement';
 import ActivityLog from './components/ActivityLog';
+import MasterFeeAE from './components/MasterFeeAE';
 import { getCurrentUser, logout, loadSPKWithIntegrityCheck, saveSPK, seedUsers } from './utils';
 import { ROLES } from './constants';
 import { TamperWarning } from './components/UI';
@@ -13,6 +14,7 @@ const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', roles: [ROLES.ADMIN, ROLES.SALES, ROLES.FINANCE] },
   { id: 'spk', label: 'Daftar SPK', roles: [ROLES.ADMIN, ROLES.SALES, ROLES.FINANCE] },
   { id: 'aging', label: 'Aging Piutang', roles: [ROLES.ADMIN, ROLES.FINANCE] },
+  { id: 'feeae', label: 'Fee AE', roles: [ROLES.ADMIN] },
   { id: 'users', label: 'Manajemen User', roles: [ROLES.ADMIN] },
   { id: 'activitylog', label: 'Activity Log', roles: [ROLES.ADMIN] },
 ];
@@ -123,6 +125,7 @@ export default function App() {
         {safePage === 'dashboard' && <Dashboard spkData={spkData} user={user} onNavigate={setPage} />}
         {safePage === 'spk' && <ListSPK spkData={spkData} user={user} onSave={handleSaveSPK} />}
         {safePage === 'aging' && <AgingPiutang spkData={spkData} user={user} />}
+        {safePage === 'feeae' && user.role === ROLES.ADMIN && <MasterFeeAE spkData={spkData} user={user} onSave={handleSaveSPK} />}
         {safePage === 'users' && user.role === ROLES.ADMIN && <UserManagement user={user} />}
         {safePage === 'activitylog' && user.role === ROLES.ADMIN && <ActivityLog user={user} />}
       </main>

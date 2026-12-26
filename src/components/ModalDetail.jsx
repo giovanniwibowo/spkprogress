@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { Modal, Btn, Badge, Alert, Input } from './UI';
 import { INVOICE_STATUS, INVOICE_STATUS_COLOR, FAKTUR_STATUS_COLOR, ROLES } from '../constants';
 import { formatRp, parseNominal, calcInvoice, diffDays, getAgingBucket, getAgingColor, getFakturStatus, addActivityLog, newId, sanitizeString } from '../utils';
+import { FEE_STATUS, hitungFee, kunciFee, labelNilai, loadFeeRules, statusFee, tanggalLokal } from '../feeAE';
 
 // ── Invoice Modal ──────────────────────────────────────────────────────────────
-function InvoiceModal({ invoice, spk, user, onSave, onClose }) {
+function InvoiceModal({ invoice, spk, spkData, user, onSave, onClose }) {
   const isEdit = !!invoice;
   const canEdit = !isEdit || invoice.status === INVOICE_STATUS.TERKIRIM ||
     (invoice.status === INVOICE_STATUS.FAKTUR_TERKIRIM && user.role === ROLES.ADMIN);
@@ -12,11 +13,13 @@ function InvoiceModal({ invoice, spk, user, onSave, onClose }) {
   const [form, setForm] = useState(isEdit ? { ...invoice } : {
     id: newId('inv'), nomorInvoice: '', termin: (spk.invoices || []).length + 1, top: 30,
     dpp: '', deliveryDate: '', nomorResi: '', status: INVOICE_STATUS.TERKIRIM,
-    faktur: null, fakturHistoris: [], payment: null, feeAEStatus: 'In Progress',
+    faktur: null, fakturHistoris: [], payment: null, feeAEStatus: FEE_STATUS.ESTIMASI,
   });
   const [errors, setErrors] = useState({});
 
   const calc = calcInvoice(form.dpp);
+  const estimasiFee = (dpp) => hitungFee({ rules: loadFeeRules(), spkData, namaSales: spk.namaSales, namaClient: spk.namaClient, dpp, tanggal: tanggalLokal(), invoiceId: form.id });
+  const fee = estimasiFee(form.dpp);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   const validate = () => {
@@ -32,7 +35,9 @@ function InvoiceModal({ invoice, spk, user, onSave, onClose }) {
     if (!validate()) return;
     const dpp = parseNominal(form.dpp); // [SEC-FIX] always parseFloat
     const computed = calcInvoice(dpp);
-    const saved = { ...form, dpp: computed.dpp, vat: computed.vat, pph23: computed.pph23, total: computed.total, feeAE: computed.feeAE,
+    const feeBaru = estimasiFee(dpp);
+    const saved = { ...form, dpp: computed.dpp, vat: computed.vat, pph23: computed.pph23, total: computed.total,
+      feeAE: feeBaru.fee, feeAEStatus: feeBaru.ada ? FEE_STATUS.ESTIMASI : FEE_STATUS.BELUM_DIATUR,
       nomorInvoice: sanitizeString(form.nomorInvoice), nomorResi: sanitizeString(form.nomorResi || '') };
 
     const oldInv = invoice ? JSON.stringify({ dpp: invoice.dpp, nomorInvoice: invoice.nomorInvoice }) : '';
@@ -65,7 +70,7 @@ function InvoiceModal({ invoice, spk, user, onSave, onClose }) {
             <div className="flex justify-between"><span className="text-gray-500">VAT (11%)</span><span className="font-medium">{formatRp(calc.vat)}</span></div>
             <div className="flex justify-between"><span className="text-gray-500">PPh 23 (2%)</span><span className="font-medium">{formatRp(calc.pph23)}</span></div>
             <div className="flex justify-between border-t pt-1"><span className="font-semibold">Total Invoice</span><span className="font-bold">{formatRp(calc.total)}</span></div>
-            <div className="flex justify-between"><span className="text-gray-500">Fee AE (1%)</span><span className="font-medium">{formatRp(calc.feeAE)}</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">Fee AE {fee.ada ? `(estimasi, ${labelNilai(fee.detail.jenis, fee.detail.nilai)})` : ''}</span><span className="font-medium">{fee.ada ? formatRp(fee.fee) : `Tarif ${spk.namaSales} belum diatur`}</span></div>
           </div>
         )}
       </div>
@@ -143,9 +148,9 @@ function FakturModal({ invoice, spk, user, isPengganti = false, onSave, onClose 
 }
 
 // ── Payment Modal ──────────────────────────────────────────────────────────────
-function PaymentModal({ invoice, spk, user, onSave, onClose }) {
-  const [nominal, setNominal] = useState('');
-  const [tanggal, setTanggal] = useState('');
+function PaymentModal({ invoice, spk, spkData, user, onSave, onClose }) {
+  const [nominal, setNominal] = useState(invoice.payment?.nominal ?? '');
+  const [tanggal, setTanggal] = useState(invoice.payment?.tanggal ?? '');
   const [errors, setErrors] = useState({});
 
   const validate = () => {
@@ -158,7 +163,8 @@ function PaymentModal({ invoice, spk, user, onSave, onClose }) {
 
   const handleSave = () => {
     if (!validate()) return;
-    const updated = { ...invoice, status: INVOICE_STATUS.DONE, payment: { nominal: parseNominal(nominal), tanggal }, feeAEStatus: 'Done Payment' };
+    const dibayar = { ...invoice, status: INVOICE_STATUS.DONE, payment: { nominal: parseNominal(nominal), tanggal } };
+    const updated = kunciFee(dibayar, spk, loadFeeRules(), spkData);
     addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId,
       actionType: 'UPDATE', kategori: 'Pembayaran', aksi: `Mencatat pembayaran ${formatRp(parseNominal(nominal))} untuk invoice ${invoice.nomorInvoice}`,
       oldValue: invoice.status, newValue: 'Done Payment',
@@ -182,7 +188,7 @@ function PaymentModal({ invoice, spk, user, onSave, onClose }) {
 }
 
 // ── Main ModalDetail ───────────────────────────────────────────────────────────
-export default function ModalDetail({ spk, user, onSave, onClose }) {
+export default function ModalDetail({ spk, spkData = [], user, onSave, onClose }) {
   const [activeTab, setActiveTab] = useState('info');
   const [showInvModal, setShowInvModal] = useState(false);
   const [editInv, setEditInv] = useState(null);
@@ -314,7 +320,7 @@ export default function ModalDetail({ spk, user, onSave, onClose }) {
                     <div className="bg-green-50 rounded-lg p-2 text-xs">
                       <span className="font-semibold text-green-700">Terbayar: {formatRp(inv.payment.nominal)}</span>
                       <span className="ml-2 text-gray-500">({inv.payment.tanggal})</span>
-                      <span className="ml-2 text-gray-400">Fee AE: {formatRp(inv.feeAE)} — {inv.feeAEStatus}</span>
+                      <span className="ml-2 text-gray-400">Fee AE: {formatRp(inv.feeAE)} — {statusFee(inv)}</span>
                     </div>
                   )}
 
@@ -331,7 +337,7 @@ export default function ModalDetail({ spk, user, onSave, onClose }) {
                       {inv.status === INVOICE_STATUS.FAKTUR_TERKIRIM && isExpired && (
                         <Btn size="sm" variant="danger" onClick={() => setShowFakturModal({ invoice: inv, isPengganti: true })}>Buat Faktur Pengganti</Btn>
                       )}
-                      {inv.status === INVOICE_STATUS.FAKTUR_TERKIRIM && !inv.payment && (
+                      {inv.status === INVOICE_STATUS.FAKTUR_TERKIRIM && (
                         <Btn size="sm" variant="success" onClick={() => setShowPayModal(inv)}>Catat Pembayaran</Btn>
                       )}
                       {/* [SEC-FIX] Admin unlock Done Payment */}
@@ -351,6 +357,7 @@ export default function ModalDetail({ spk, user, onSave, onClose }) {
         <InvoiceModal
           invoice={editInv}
           spk={spk}
+          spkData={spkData}
           user={user}
           onSave={editInv ? updateInvoice : addNewInvoice}
           onClose={() => { setShowInvModal(false); setEditInv(null); }}
@@ -372,6 +379,7 @@ export default function ModalDetail({ spk, user, onSave, onClose }) {
         <PaymentModal
           invoice={showPayModal}
           spk={spk}
+          spkData={spkData}
           user={user}
           onSave={updateInvoice}
           onClose={() => setShowPayModal(null)}
