@@ -1,6 +1,6 @@
 import React from 'react';
-import { formatRp, diffDays, getAgingBucket } from '../utils';
-import { SPK_STATUS, INVOICE_STATUS } from '../constants';
+import { formatRp, diffDays, getAgingBucket, kasDiharapkan, normalisasi } from '../utils';
+import { SPK_STATUS, INVOICE_STATUS, ROLES } from '../constants';
 
 const Card = ({ label, value, sub, color = 'blue' }) => {
   const colors = { blue: 'border-blue-400 bg-blue-50 text-blue-700', green: 'border-green-400 bg-green-50 text-green-700', amber: 'border-amber-400 bg-amber-50 text-amber-700', red: 'border-red-400 bg-red-50 text-red-700', gray: 'border-gray-300 bg-gray-50 text-gray-600' };
@@ -23,17 +23,18 @@ const PIPELINE = [
 ];
 
 export default function Dashboard({ spkData, user, onNavigate }) {
-  const myData = user.role === 'Sales' ? spkData.filter(s => s.namaSales === user.name) : spkData;
+  const myData = user.role === 'Sales' ? spkData.filter(s => normalisasi(s.namaSales) === normalisasi(user.name)) : spkData;
 
   // Summary
   const totalAktifNominal = myData.filter(s => s.status === SPK_STATUS.AKTIF).reduce((a, s) => a + (parseFloat(s.nominalSPK) || 0), 0);
   const pendingCount = myData.filter(s => [SPK_STATUS.DRAFT, SPK_STATUS.MENUNGGU].includes(s.status)).length;
 
-  let totalInvoiceTerkirim = 0, totalPiutang = 0;
+  let totalInvoiceTerkirim = 0, totalPiutang = 0, kasMasuk = 0;
   myData.forEach(s => (s.invoices || []).forEach(inv => {
     if (inv.status !== INVOICE_STATUS.DONE) {
       totalInvoiceTerkirim++;
       totalPiutang += parseFloat(inv.total) || 0;
+      kasMasuk += kasDiharapkan(inv.dpp, s.jenisClient);
     }
   }));
 
@@ -68,7 +69,7 @@ export default function Dashboard({ spkData, user, onNavigate }) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card label="Total SPK Aktif" value={formatRp(totalAktifNominal)} color="blue" />
         <Card label="Invoice Outstanding" value={totalInvoiceTerkirim} sub="belum terbayar" color="amber" />
-        <Card label="Total Piutang" value={formatRp(totalPiutang)} color="red" />
+        <Card label="Total Piutang" value={formatRp(totalPiutang)} sub={`akan diterima ${formatRp(kasMasuk)}`} color="red" />
         <Card label="SPK Pending" value={pendingCount} sub="Draft / Menunggu" color={pendingCount > 0 ? 'amber' : 'gray'} />
       </div>
 
@@ -91,8 +92,8 @@ export default function Dashboard({ spkData, user, onNavigate }) {
         </div>
       </div>
 
-      {/* Aging distribution */}
-      <div className="bg-white rounded-xl border border-gray-200 p-5">
+      {/* Aging distribution: Sales tidak punya akses aging */}
+      {user.role !== ROLES.SALES && <div className="bg-white rounded-xl border border-gray-200 p-5">
         <h3 className="font-semibold text-gray-700 mb-4 text-sm">Distribusi Aging Piutang</h3>
         <div className="grid grid-cols-4 gap-3">
           {[
@@ -107,7 +108,7 @@ export default function Dashboard({ spkData, user, onNavigate }) {
             </div>
           ))}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

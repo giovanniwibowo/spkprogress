@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { ROLES } from '../constants';
-import { formatRp, parseNominal, diffDays, getAgingBucket, getAgingColor, exportAgingToExcel } from '../utils';
+import { formatRp, parseNominal, diffDays, normalisasi, getAgingBucket, getAgingColor, exportAgingToExcel } from '../utils';
 import { Btn, Badge } from './UI';
 
 export default function AgingPiutang({ spkData, user }) {
   const [bucket, setBucket] = useState('');
 
   const rows = [];
-  const myData = user.role === ROLES.SALES ? spkData.filter(s => s.namaSales === user.name) : spkData;
+  const myData = user.role === ROLES.SALES ? spkData.filter(s => normalisasi(s.namaSales) === normalisasi(user.name)) : spkData;
 
   myData.forEach(spk => {
     (spk.invoices || []).filter(i => i.status !== 'Done Payment').forEach(inv => {
@@ -29,7 +29,7 @@ export default function AgingPiutang({ spkData, user }) {
           <h2 className="text-lg font-bold text-gray-800">Aging Piutang</h2>
           <p className="text-sm text-gray-500">{filtered.length} invoice outstanding</p>
         </div>
-        <Btn variant="secondary" size="sm" onClick={() => exportAgingToExcel(myData)}>Export Excel</Btn>
+        <Btn variant="secondary" size="sm" disabled={rows.length === 0} onClick={() => exportAgingToExcel(myData)}>Export Excel</Btn>
       </div>
 
       {/* Summary buckets */}

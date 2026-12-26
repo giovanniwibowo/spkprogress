@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { LOG_KATEGORI, INVOICE_STATUS, ROLES } from '../constants';
-import { addActivityLog, formatRp, loadUsers, newId } from '../utils';
+import { addActivityLog, formatRp, loadUsers, newId, normalisasi, parseNominal, tanggalLokal } from '../utils';
+import RupiahInput from './RupiahInput';
 import {
   FEE_BASIS, FEE_BASIS_LABEL, FEE_JENIS, FEE_STATUS, bersihkanRule, hitungFee, kunciFee, labelNilai,
-  loadFeeRules, normalisasi, ruleTerpakai, saveFeeRules, statusFee, tanggalLokal, validateFeeRule,
+  loadFeeRules, ruleTerpakai, saveFeeRules, statusFee, validateFeeRule,
 } from '../feeAE';
 import { Alert, Badge, Btn, Input, Modal, Select } from './UI';
 
@@ -161,7 +162,7 @@ function TarifModal({ rule, rules, daftarSales, daftarClient, onSave, onClose })
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <InputPilihan id="fee-sales" label="Nama Sales" daftar={daftarSales} value={form.namaSales} onChange={v => set('namaSales', v)} error={errors.namaSales} required />
           <InputPilihan id="fee-client" label="Khusus klien (opsional)" daftar={daftarClient} value={form.namaClient} onChange={v => set('namaClient', v)} placeholder="Kosongkan untuk semua klien" />
-          <Select label="Jenis fee" value={form.jenis} onChange={e => set('jenis', e.target.value)} options={[{ value: FEE_JENIS.PERSEN, label: 'Persentase' }, { value: FEE_JENIS.FLAT, label: 'Nominal tetap per tagihan' }]} />
+          <Select label="Jenis fee" value={form.jenis} onChange={e => { set('jenis', e.target.value); setForm(f => ({ ...f, tiers: f.tiers.map(t => ({ ...t, nilai: '' })) })); }} options={[{ value: FEE_JENIS.PERSEN, label: 'Persentase' }, { value: FEE_JENIS.FLAT, label: 'Nominal tetap per tagihan' }]} />
           <Input label="Mulai berlaku (tanggal bayar)" type="date" value={form.berlakuMulai} onChange={e => set('berlakuMulai', e.target.value)} required error={errors.berlakuMulai} />
         </div>
 
@@ -169,8 +170,10 @@ function TarifModal({ rule, rules, daftarSales, daftarClient, onSave, onClose })
           {form.tiers.length > 1 && <Select label="Tier naik berdasarkan" value={form.basis} onChange={e => set('basis', e.target.value)} options={Object.values(FEE_BASIS).map(b => ({ value: b, label: FEE_BASIS_LABEL[b] }))} />}
           {form.tiers.map((t, i) => (
             <div key={i} className="flex gap-2 items-end">
-              <Input label={`Tier ${i + 1}: mulai dari (Rp)`} type="number" value={t.min} disabled={i === 0} onChange={e => setTier(i, 'min', e.target.value)} className="flex-1 min-w-0" />
-              <Input label={form.jenis === FEE_JENIS.FLAT ? 'Fee (Rp)' : 'Fee (%)'} type="number" value={t.nilai} onChange={e => setTier(i, 'nilai', e.target.value)} className="flex-1 min-w-0" />
+              <RupiahInput label={`Tier ${i + 1}: mulai dari (Rp)`} value={t.min} disabled={i === 0} onChange={v => setTier(i, 'min', v)} className="flex-1 min-w-0" />
+              {form.jenis === FEE_JENIS.FLAT
+                ? <RupiahInput label="Fee (Rp)" value={t.nilai} onChange={v => setTier(i, 'nilai', v)} className="flex-1 min-w-0" />
+                : <Input label="Fee (%)" value={String(t.nilai).replace('.', ',')} onChange={e => setTier(i, 'nilai', e.target.value.replace(/[^\d.,]/g, ''))} className="flex-1 min-w-0" />}
               {i > 0 && <Btn size="sm" variant="danger" onClick={() => set('tiers', form.tiers.filter((_, idx) => idx !== i))}>Hapus</Btn>}
             </div>
           ))}
@@ -188,7 +191,7 @@ function TarifModal({ rule, rules, daftarSales, daftarClient, onSave, onClose })
 
 function Simulasi({ rules, spkData, daftarSales, daftarClient }) {
   const [f, setF] = useState({ namaSales: '', namaClient: '', dpp: '', tanggal: tanggalLokal() });
-  const siap = f.namaSales && Number(f.dpp) > 0 && f.tanggal;
+  const siap = f.namaSales && parseNominal(f.dpp) > 0 && f.tanggal;
   const h = siap ? hitungFee({ rules, spkData, ...f }) : null;
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
@@ -196,7 +199,7 @@ function Simulasi({ rules, spkData, daftarSales, daftarClient }) {
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
         <InputPilihan id="sim-sales" label="Sales" daftar={daftarSales} value={f.namaSales} onChange={v => setF({ ...f, namaSales: v })} />
         <InputPilihan id="sim-client" label="Klien" daftar={daftarClient} value={f.namaClient} onChange={v => setF({ ...f, namaClient: v })} />
-        <Input label="DPP (Rp)" type="number" value={f.dpp} onChange={e => setF({ ...f, dpp: e.target.value })} />
+        <RupiahInput label="DPP (Rp)" value={f.dpp} onChange={v => setF({ ...f, dpp: v })} />
         <Input label="Tanggal bayar" type="date" value={f.tanggal} onChange={e => setF({ ...f, tanggal: e.target.value })} />
       </div>
       {h && (h.ada

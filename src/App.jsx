@@ -41,10 +41,17 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     const interval = setInterval(() => {
-      const u = getCurrentUser(); // this updates lastActivity & checks timeout
+      const u = getCurrentUser({ catatAktivitas: false });
       if (!u) handleLogout();
     }, 60000); // check every 1 min
-    return () => clearInterval(interval);
+    const catat = () => { if (!getCurrentUser()) handleLogout(); };
+    window.addEventListener('click', catat);
+    window.addEventListener('keydown', catat);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('click', catat);
+      window.removeEventListener('keydown', catat);
+    };
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadData = useCallback(() => {
@@ -126,7 +133,7 @@ export default function App() {
         {safePage === 'spk' && <ListSPK spkData={spkData} user={user} onSave={handleSaveSPK} />}
         {safePage === 'aging' && <AgingPiutang spkData={spkData} user={user} />}
         {safePage === 'feeae' && user.role === ROLES.ADMIN && <MasterFeeAE spkData={spkData} user={user} onSave={handleSaveSPK} />}
-        {safePage === 'users' && user.role === ROLES.ADMIN && <UserManagement user={user} />}
+        {safePage === 'users' && user.role === ROLES.ADMIN && <UserManagement user={user} spkData={spkData} onSaveSPK={handleSaveSPK} />}
         {safePage === 'activitylog' && user.role === ROLES.ADMIN && <ActivityLog user={user} />}
       </main>
     </div>

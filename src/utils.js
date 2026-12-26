@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { LS, SECURITY, DEMO_USERS, DEMO_PASSWORDS } from './constants';
+import { INVOICE_STATUS, LS, SECURITY, DEMO_USERS, DEMO_PASSWORDS } from './constants';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECURITY UTILS
@@ -35,7 +35,20 @@ export const sanitizeForExcel = (val) => {
  */
 export const parseNominal = (val) => {
   if (val === null || val === undefined || val === '') return 0;
-  const n = parseFloat(String(val).replace(/,/g, '.'));
+  if (typeof val === 'number') return Number.isFinite(val) ? Math.max(0, val) : 0;
+  // Teks: kenali "300.000.000", "Rp 1.234.567,89", "1,234,567.89", dan "1234567.89".
+  let s = String(val).replace(/rp\.?/i, '').replace(/\s/g, '');
+  const titik = s.split('.').length - 1;
+  const koma = s.split(',').length - 1;
+  if (titik && koma) {
+    const desimal = s.lastIndexOf(',') > s.lastIndexOf('.') ? ',' : '.';
+    s = s.split(desimal === ',' ? '.' : ',').join('').replace(',', '.');
+  } else if (titik || koma) {
+    const pemisah = titik ? '.' : ',';
+    const ribuan = titik + koma > 1 || /[.,]\d{3}$/.test(s);
+    s = ribuan ? s.split(pemisah).join('') : s.replace(',', '.');
+  }
+  const n = parseFloat(s);
   return isNaN(n) ? 0 : Math.max(0, n); // reject negatives
 };
 
@@ -62,6 +75,27 @@ export const computeChecksum = (obj) => {
   }
   return (hash >>> 0).toString(16);
 };
+
+export const tanggalLokal = (d = new Date()) => {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+// Tanggal dari Excel: nomor seri, "dd/mm/yyyy", atau "yyyy-mm-dd". Hasil kosong berarti tidak terbaca.
+export const parseTanggal = (val) => {
+  if (typeof val === 'number' && val > 0) return new Date(Math.round((val - 25569) * 86400000)).toISOString().slice(0, 10);
+  const t = String(val ?? '').trim();
+  let m = t.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  let bagian = m && [m[3], m[2], m[1]];
+  if (!m) { m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); bagian = m && [m[1], m[2], m[3]]; }
+  if (!bagian) return '';
+  const iso = `${bagian[0]}-${bagian[1].padStart(2, '0')}-${bagian[2].padStart(2, '0')}`;
+  const d = new Date(iso + 'T00:00:00Z');
+  return !isNaN(d) && d.toISOString().slice(0, 10) === iso ? iso : '';
+};
+
+// Perbandingan nama atau nomor tanpa membedakan huruf besar dan spasi berlebih.
+export const normalisasi = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 export const verifyChecksum = (obj) => {
   const { _checksum, ...rest } = obj;
@@ -181,7 +215,7 @@ export const attemptLogin = (email, password) => {
  * [SEC-FIX] Get current user — always re-read role from users store, never trust session role.
  * Validates session timeout.
  */
-export const getCurrentUser = () => {
+export const getCurrentUser = ({ catatAktivitas = true } = {}) => {
   try {
     const raw = sessionStorage.getItem(LS.SESSION);
     if (!raw) return null;
@@ -202,7 +236,7 @@ export const getCurrentUser = () => {
     const user = users.find(u => u.id === session.userId && u.active);
     if (!user) { sessionStorage.removeItem(LS.SESSION); return null; }
     // Update lastActivity
-    sessionStorage.setItem(LS.SESSION, JSON.stringify({ ...session, lastActivity: now }));
+    if (catatAktivitas) sessionStorage.setItem(LS.SESSION, JSON.stringify({ ...session, lastActivity: now }));
     return { ...user, sessionId: session.sessionId };
   } catch { return null; }
 };
@@ -301,6 +335,12 @@ export const calcInvoice = (dpp) => {
   return { dpp: d, vat, pph23, total };
 };
 
+// BUMN menyetor PPN sendiri, jadi yang diterima DPP - PPh 23. Swasta membayar DPP + PPN - PPh 23.
+export const kasDiharapkan = (dpp, jenisClient) => {
+  const { dpp: d, vat, pph23 } = calcInvoice(dpp);
+  return Math.round(jenisClient === 'BUMN' ? d - pph23 : d + vat - pph23);
+};
+
 export const formatRp = (n) => {
   const num = parseNominal(n);
   return 'Rp ' + num.toLocaleString('id-ID');
@@ -312,9 +352,10 @@ export const formatRp = (n) => {
 
 export const diffDays = (dateStr) => {
   if (!dateStr) return null;
-  const d = new Date(dateStr);
+  // Selisih tanggal kalender lokal, supaya umur tidak meleset sehari sebelum pukul 07.00 WIB
+  const d = Date.parse(String(dateStr).slice(0, 10) + 'T00:00:00Z');
   if (isNaN(d)) return null;
-  return Math.floor((Date.now() - d.getTime()) / 86400000);
+  return Math.round((Date.parse(tanggalLokal() + 'T00:00:00Z') - d) / 86400000);
 };
 
 export const getAgingBucket = (days) => {
@@ -344,7 +385,7 @@ export const getFakturStatus = (tanggalFaktur) => {
   else if (sisa <= 3) status = 'Kritis';
   else if (sisa <= 7) status = 'Segera Expired';
   else status = 'Berlaku';
-  return { sisa, status, tanggalExpired: expired.toISOString().split('T')[0] };
+  return { sisa, status, tanggalExpired: tanggalLokal(expired) };
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -366,13 +407,14 @@ export const exportSPKToExcel = (spkList) => {
     'Jenis Tagihan': s.jenisTagihan || '',
     'Tanggal SPK Diterima': s.tanggalDiterima || '',
     'Jumlah Invoice': (s.invoices || []).length,
-    'Total Terbayar': (s.invoices || []).reduce((a, i) => a + parseNominal(i.payment?.nominal), 0),
-    'Sisa Piutang': parseNominal(s.nominalSPK) - (s.invoices || []).reduce((a, i) => a + parseNominal(i.payment?.nominal), 0),
+    'Total Terbayar': (s.invoices || []).filter(i => i.status === INVOICE_STATUS.DONE).reduce((a, i) => a + parseNominal(i.payment?.nominal), 0),
+    'Sisa Piutang (akan diterima)': (s.invoices || []).filter(i => i.status !== INVOICE_STATUS.DONE).reduce((a, i) => a + kasDiharapkan(i.dpp, s.jenisClient), 0),
+    'Belum Ditagih (DPP)': Math.max(0, parseNominal(s.nominalSPK) - (s.invoices || []).reduce((a, i) => a + parseNominal(i.dpp), 0)),
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Daftar SPK');
-  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const date = tanggalLokal().replace(/-/g, '');
   XLSX.writeFile(wb, `SPKProgress_DaftarSPK_${date}.xlsx`);
 };
 
@@ -407,7 +449,7 @@ export const exportInvoiceToExcel = (spkList) => {
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Daftar Invoice');
-  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const date = tanggalLokal().replace(/-/g, '');
   XLSX.writeFile(wb, `SPKProgress_DaftarInvoice_${date}.xlsx`);
 };
 
@@ -433,7 +475,7 @@ export const exportAgingToExcel = (spkList) => {
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Aging Piutang');
-  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const date = tanggalLokal().replace(/-/g, '');
   XLSX.writeFile(wb, `SPKProgress_AgingPiutang_${date}.xlsx`);
 };
 
@@ -452,7 +494,7 @@ export const exportActivityLogToExcel = (logs) => {
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Activity Log');
-  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const date = tanggalLokal().replace(/-/g, '');
   XLSX.writeFile(wb, `SPKProgress_ActivityLog_${date}.xlsx`);
 };
 
@@ -475,7 +517,7 @@ export const validateXlsxMagicBytes = async (file) => {
   });
 };
 
-export const parseImportFile = async (file, currentUser) => {
+export const parseImportFile = async (file, currentUser, spkData = []) => {
   const validMagic = await validateXlsxMagicBytes(file);
   if (!validMagic) return { ok: false, error: 'File bukan format Excel (.xlsx) yang valid.' };
 
@@ -488,16 +530,36 @@ export const parseImportFile = async (file, currentUser) => {
         const ws = wb.Sheets[wb.SheetNames[0]];
         const raw = XLSX.utils.sheet_to_json(ws, { defval: '' });
 
-        const results = raw.slice(0, 500).map((row, idx) => { // cap at 500 rows
+        if (raw.length > 500) { resolve({ ok: false, error: `File berisi ${raw.length} baris. Maksimal 500 baris per upload, pecah dulu filenya.` }); return; }
+        const nomorDipakai = new Set(spkData.map(s => normalisasi(s.nomorSPK)).filter(Boolean));
+
+        const results = raw.map((mentah, idx) => {
+          // Judul kolom di template memakai tanda "(*)" untuk kolom wajib
+          const row = {};
+          Object.keys(mentah).forEach(k => { row[k.replace(/\s*\(\*\)\s*$/, '').trim()] = typeof mentah[k] === 'string' ? mentah[k].trim() : mentah[k]; });
           const errors = [];
           if (!row['Nama Client']) errors.push('Nama Client wajib diisi');
           if (!row['Jenis Client'] || !['BUMN', 'Swasta'].includes(row['Jenis Client'])) errors.push('Jenis Client harus BUMN atau Swasta');
           if (!row['Nama PIC']) errors.push('Nama PIC wajib diisi');
           if (!row['Nama Sales']) errors.push('Nama Sales wajib diisi');
           if (!row['Nama Talent 1']) errors.push('Nama Talent 1 wajib diisi');
+          [1, 2].forEach(n => {
+            const kolom = `Tanggal Onboard Talent ${n}`;
+            const tgl = parseTanggal(row[kolom]);
+            if (row[kolom] && !tgl) errors.push(`${kolom} tidak terbaca, pakai format dd/mm/yyyy`);
+            else if (!tgl && row[`Nama Talent ${n}`]) errors.push(`${kolom} wajib diisi`);
+            row[kolom] = tgl;
+          });
+          const adaNominal = row['Nominal SPK'] !== undefined && row['Nominal SPK'] !== '';
+          if (adaNominal && parseNominal(row['Nominal SPK']) <= 0) errors.push('Nominal SPK tidak valid');
+          if (row['Jenis Tagihan'] && !['Bulanan', 'Per Fitur Bulanan', 'Termin'].includes(row['Jenis Tagihan'])) errors.push('Jenis Tagihan harus Bulanan, Per Fitur Bulanan, atau Termin');
+          if (row['Status SPK'] && !['Draft', 'Menunggu SPK'].includes(row['Status SPK'])) errors.push('Status SPK harus Draft atau Menunggu SPK. Aktifkan lewat form setelah datanya lengkap');
+          const nomor = normalisasi(row['Nomor SPK']);
+          if (nomor && nomorDipakai.has(nomor)) errors.push('Nomor SPK sudah dipakai');
+          if (nomor) nomorDipakai.add(nomor);
 
           // [SEC-FIX] Sales can only import their own data
-          if (currentUser.role === 'Sales' && row['Nama Sales'] && row['Nama Sales'] !== currentUser.name) {
+          if (currentUser.role === 'Sales' && row['Nama Sales'] && normalisasi(row['Nama Sales']) !== normalisasi(currentUser.name)) {
             errors.push(`Nama Sales harus "${currentUser.name}" untuk akun Sales`);
           }
 
@@ -525,7 +587,7 @@ export const parseImportFile = async (file, currentUser) => {
 
 export const downloadTemplateSPK = () => {
   const headers = ['Nama Client (*)', 'Jenis Client (*)', 'Nama PIC (*)', 'Nama Sales (*)', 'Nama Talent 1 (*)', 'Tanggal Onboard Talent 1 (*)', 'Nama Talent 2', 'Tanggal Onboard Talent 2', 'Nomor SPK', 'Nominal SPK', 'Jenis Tagihan', 'Status SPK'];
-  const example = ["'PT Maju Bersama", 'BUMN', 'Budi Santoso', 'Andi Wijaya', 'Rizky Pratama', '01/04/2026', 'Siti Rahayu', '15/04/2026', 'SPK/2026/001', 120000000, 'Bulanan', 'Draft'];
+  const example = ['PT Maju Bersama', 'BUMN', 'Budi Santoso', 'Andi Wijaya', 'Rizky Pratama', '01/04/2026', 'Siti Rahayu', '15/04/2026', 'SPK/2026/001', 120000000, 'Bulanan', 'Draft'];
   const ws = XLSX.utils.aoa_to_sheet([headers, example]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Template SPK');

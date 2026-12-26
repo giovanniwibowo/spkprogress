@@ -1,5 +1,5 @@
-import { calcInvoice, parseNominal, sanitizeString } from './utils';
-import { LS } from './constants';
+import { calcInvoice, normalisasi, parseNominal, sanitizeString } from './utils';
+import { INVOICE_STATUS, LS } from './constants';
 
 // ─── Master Fee AE ────────────────────────────────────────────────────────────
 // Satu tarif = { id, namaSales, namaClient, jenis, basis, berlakuMulai, aktif, tiers: [{ min, nilai }] }
@@ -27,13 +27,6 @@ export const FEE_STATUS = {
 export const statusFee = (invoice) =>
   (['Done Payment', 'In Progress'].includes(invoice.feeAEStatus) ? FEE_STATUS.DATA_LAMA : invoice.feeAEStatus);
 
-export const normalisasi = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
-
-export const tanggalLokal = (d = new Date()) => {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-
 export const loadFeeRules = () => {
   try {
     const data = JSON.parse(localStorage.getItem(LS.FEE_AE) || '[]');
@@ -43,7 +36,7 @@ export const loadFeeRules = () => {
 
 export const saveFeeRules = (rules) => localStorage.setItem(LS.FEE_AE, JSON.stringify(rules));
 
-const angka = (v) => (v === '' || v === null || v === undefined ? NaN : Number(v));
+const angka = (v) => (v === '' || v === null || v === undefined ? NaN : Number(String(v).replace(',', '.')));
 
 export const bersihkanRule = (rule) => ({
   ...rule,
@@ -94,6 +87,7 @@ const akumulasiDpp = (rule, { namaSales, namaClient, tanggal, invoiceId, dikunci
     (s.invoices || []).forEach(i => {
       const tgl = i.payment?.tanggal || '';
       if (i.id === invoiceId || !tgl) return;
+      if (i.status !== INVOICE_STATUS.DONE && i.feeAEStatus !== FEE_STATUS.DIBAYAR) return; // pembayaran sedang dikoreksi
       if (tgl === tanggal && dikunciPada && i.feeDetail?.dikunciPada > dikunciPada) return;
       if (tgl.startsWith(periode) && tgl <= tanggal) total += parseNominal(i.dpp);
     });

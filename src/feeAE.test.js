@@ -1,3 +1,4 @@
+import { kasDiharapkan, parseNominal, parseTanggal } from './utils';
 import { FEE_STATUS, cariRule, hitungFee, kunciFee, ruleTerpakai, statusFee, validateFeeRule } from './feeAE';
 
 const rule = (o = {}) => ({ id: 'r1', namaSales: 'Sales A', namaClient: '', jenis: 'persen', basis: 'tagihan', berlakuMulai: '2026-01-01', aktif: true, tiers: [{ min: 0, nilai: 1 }], ...o });
@@ -78,4 +79,19 @@ test('data v2.3 tidak dianggap fee sudah dibayar', () => {
   expect(statusFee(lama)).toBe(FEE_STATUS.DATA_LAMA);
   expect(kunciFee(lama, { namaSales: 'Sales Z' }, [], [])).toBe(lama);
   expect(kunciFee(lama, { namaSales: 'Sales A' }, [rule()], []).feeAEStatus).toBe(FEE_STATUS.BELUM_DIBAYAR);
+});
+test('nominal Indonesia dan internasional terbaca benar', () => {
+  const kasus = { '300.000.000': 300000000, '300.000': 300000, 'Rp 1.234.567,89': 1234567.89, '1,234,567.89': 1234567.89, '1234567.89': 1234567.89, '1500000': 1500000, abc: 0, '-5': 0 };
+  Object.entries(kasus).forEach(([teks, hasil]) => expect(parseNominal(teks)).toBe(hasil));
+  expect(parseNominal(1234.567)).toBe(1234.567);
+});
+test('tanggal impor terbaca dan tanggal mustahil ditolak', () => {
+  expect(parseTanggal('01/04/2026')).toBe('2026-04-01');
+  expect(parseTanggal('2026-4-1')).toBe('2026-04-01');
+  expect(parseTanggal(46113)).toBe('2026-04-01');
+  expect(parseTanggal('31/02/2026')).toBe('');
+});
+test('kas diharapkan berbeda untuk BUMN dan swasta', () => {
+  expect(kasDiharapkan(100000000, 'BUMN')).toBe(98000000);
+  expect(kasDiharapkan(100000000, 'Swasta')).toBe(109000000);
 });

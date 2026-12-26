@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { loadActivityLog, exportActivityLogToExcel } from '../utils';
+import { loadActivityLog, exportActivityLogToExcel, tanggalLokal } from '../utils';
 import { ACTION_TYPE_COLOR, LOG_KATEGORI } from '../constants';
 import { Btn, Badge } from './UI';
 
@@ -24,8 +24,8 @@ export default function ActivityLog({ user }) {
       if (filterUser && l.userName !== filterUser) return false;
       if (filterKategori && l.kategori !== filterKategori) return false;
       if (filterActionType && l.actionType !== filterActionType) return false;
-      if (dateFrom && l.timestamp.slice(0, 10) < dateFrom) return false;
-      if (dateTo && l.timestamp.slice(0, 10) > dateTo) return false;
+      if (dateFrom && tanggalLokal(new Date(l.timestamp)) < dateFrom) return false;
+      if (dateTo && tanggalLokal(new Date(l.timestamp)) > dateTo) return false;
       return true;
     });
   }, [logs, filterUser, filterKategori, filterActionType, dateFrom, dateTo]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -55,7 +55,7 @@ export default function ActivityLog({ user }) {
         <div>
           <h2 className="text-lg font-bold text-gray-800">Activity Log</h2>
           <p className="text-sm text-gray-500">
-            Menampilkan {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} dari {filtered.length} aktivitas
+            Menampilkan {filtered.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} dari {filtered.length} aktivitas
           </p>
         </div>
         <Btn variant="secondary" size="sm" onClick={() => exportActivityLogToExcel(filtered)}>Export Excel</Btn>

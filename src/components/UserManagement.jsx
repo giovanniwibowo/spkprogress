@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { loadUsers, saveUsers, addActivityLog } from '../utils';
 import { ROLES, ROLE_COLOR } from '../constants';
 import { Btn, Badge, Input, Select, Modal } from './UI';
-import { newId } from '../utils';
+import { newId, normalisasi, tanggalLokal } from '../utils';
+import { loadFeeRules, saveFeeRules } from '../feeAE';
 
-export default function UserManagement({ user }) {
+export default function UserManagement({ user, spkData, onSaveSPK }) {
   const [users, setUsers] = useState(loadUsers());
   const [showModal, setShowModal] = useState(false);
   const [editUser, setEditUser] = useState(null);
@@ -19,6 +20,13 @@ export default function UserManagement({ user }) {
       const old = current.find(u => u.id === userData.id);
       const updated = current.map(u => u.id === userData.id ? { ...u, ...userData } : u);
       saveUsers(updated);
+      // SPK dan tarif fee terhubung lewat nama, jadi ikut diganti saat nama user berubah
+      if (old && old.name !== userData.name) {
+        const lama = normalisasi(old.name);
+        const ganti = (x) => normalisasi(x.namaSales) === lama ? { ...x, namaSales: userData.name } : x;
+        if (spkData.some(s => normalisasi(s.namaSales) === lama)) onSaveSPK(spkData.map(ganti));
+        saveFeeRules(loadFeeRules().map(ganti));
+      }
       addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId,
         actionType: 'UPDATE', kategori: 'User',
         aksi: `Mengubah data user ${userData.name}${old?.role !== userData.role ? ` — role dari ${old?.role} menjadi ${userData.role}` : ''}`,
@@ -93,7 +101,7 @@ export default function UserManagement({ user }) {
                 <td className="px-4 py-3">
                   <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${u.active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-500'}`}>{u.active ? 'Aktif' : 'Non-Aktif'}</span>
                 </td>
-                <td className="px-4 py-3 text-xs text-gray-400">{u.lastLogin ? u.lastLogin.slice(0, 16).replace('T', ' ') : '-'}</td>
+                <td className="px-4 py-3 text-xs text-gray-400">{u.lastLogin ? `${tanggalLokal(new Date(u.lastLogin))} ${new Date(u.lastLogin).toTimeString().slice(0, 5)}` : '-'}</td>
                 <td className="px-4 py-3">
                   <div className="flex gap-1.5">
                     <Btn variant="secondary" size="sm" onClick={() => { setEditUser(u); setShowModal(true); }}>Edit</Btn>
@@ -130,7 +138,9 @@ function UserModal({ u, currentUserId, onSave, onClose }) {
   const validate = () => {
     const e = {};
     if (!form.name.trim()) e.name = 'Wajib diisi';
-    if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) e.email = 'Email tidak valid';
+    if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) e.email = 'Email tidak valid';
+    else if (loadUsers().some(x => x.id !== u?.id && x.email === form.email.trim().toLowerCase())) e.email = 'Email sudah dipakai';
+    if (loadUsers().some(x => x.id !== u?.id && normalisasi(x.name) === normalisasi(form.name))) e.name = 'Nama sudah dipakai user lain';
     if (!isEdit && (!form.passwordHash || form.passwordHash.length < 8)) e.password = 'Min. 8 karakter';
     setErrors(e);
     return Object.keys(e).length === 0;

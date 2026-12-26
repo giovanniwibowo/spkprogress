@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { SPK_STATUS, SPK_STATUS_COLOR, ROLES } from '../constants';
-import { formatRp, parseNominal, addActivityLog, exportSPKToExcel, downloadTemplateSPK, parseImportFile, newId, sanitizeString, addChecksum } from '../utils';
+import { formatRp, parseNominal, addActivityLog, exportSPKToExcel, downloadTemplateSPK, parseImportFile, newId, normalisasi, sanitizeString, addChecksum } from '../utils';
 import { Btn, Badge } from './UI';
 import ModalSPK from './ModalSPK';
 import ModalDetail from './ModalDetail';
@@ -17,7 +17,7 @@ export default function ListSPK({ spkData, user, onSave }) {
 
   // [SEC-FIX] Sales only sees own SPK
   const visible = spkData.filter(s => {
-    if (user.role === ROLES.SALES && s.namaSales !== user.name) return false;
+    if (user.role === ROLES.SALES && normalisasi(s.namaSales) !== normalisasi(user.name)) return false;
     if (filterStatus && s.status !== filterStatus) return false;
     if (search) {
       const q = search.toLowerCase();
@@ -28,13 +28,16 @@ export default function ListSPK({ spkData, user, onSave }) {
     return true;
   });
 
-  const handleSaveSPK = (spkObj, isEdit) => {
+  const handleSaveSPK = (spkObj, isEdit, alasan) => {
     const current = [...spkData];
     if (isEdit) {
       const idx = current.findIndex(s => s.id === spkObj.id);
       const old = current[idx];
+      // Catat hanya field yang berubah, dengan nilai lama dan baru
+      const beda = Object.keys(spkObj).filter(k => !k.startsWith('_') && k !== 'invoices' && JSON.stringify(old[k] ?? '') !== JSON.stringify(spkObj[k] ?? ''));
+      const ambil = (o) => Object.fromEntries(beda.map(k => [k, o[k] ?? '']));
       current[idx] = addChecksum(spkObj);
-      addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId, actionType: 'UPDATE', kategori: 'SPK', aksi: `Mengubah SPK ${spkObj.namaClient}`, oldValue: old.status, newValue: spkObj.status, referensiId: spkObj.id, referensiLabel: `${spkObj.namaClient} — ${spkObj.nomorSPK || 'Pre-SPK'}` });
+      addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId, actionType: 'UPDATE', kategori: 'SPK', aksi: `Mengubah SPK ${spkObj.namaClient}. Alasan: ${alasan}`, oldValue: ambil(old), newValue: ambil(spkObj), referensiId: spkObj.id, referensiLabel: `${spkObj.namaClient} — ${spkObj.nomorSPK || 'Pre-SPK'}` });
     } else {
       const newSPK = addChecksum({ ...spkObj, id: newId('spk'), invoices: [], billingPlan: [], createdAt: new Date().toISOString() });
       current.push(newSPK);
@@ -47,7 +50,7 @@ export default function ListSPK({ spkData, user, onSave }) {
 
   const handleDelete = (id) => {
     const spk = spkData.find(s => s.id === id);
-    if (!spk || spk.status !== SPK_STATUS.DRAFT) return;
+    if (!spk || spk.status !== SPK_STATUS.DRAFT || (spk.invoices || []).length > 0) return;
     if (!window.confirm('Hapus SPK Draft ini? Tindakan ini tidak dapat dibatalkan.')) return;
     addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId, actionType: 'DELETE', kategori: 'SPK', aksi: `Menghapus SPK Draft ${spk.namaClient}`, oldValue: spk.namaClient, newValue: '', referensiId: spk.id, referensiLabel: spk.namaClient });
     onSave(spkData.filter(s => s.id !== id));
@@ -64,9 +67,10 @@ export default function ListSPK({ spkData, user, onSave }) {
     if (!file) return;
     e.target.value = '';
     setImporting(true);
-    const result = await parseImportFile(file, user);
+    const result = await parseImportFile(file, user, spkData);
     setImporting(false);
     if (!result.ok) { alert(result.error); return; }
+    if (result.results.length === 0) { alert('File tidak berisi data. Isi minimal satu baris di bawah judul kolom.'); return; }
     setImportResult(result.results);
   };
 
@@ -76,7 +80,7 @@ export default function ListSPK({ spkData, user, onSave }) {
       const talents = [];
       if (r.data['Nama Talent 1']) talents.push({ id: newId('t'), nama: sanitizeString(r.data['Nama Talent 1']), onboard: r.data['Tanggal Onboard Talent 1'] || '' });
       if (r.data['Nama Talent 2']) talents.push({ id: newId('t'), nama: sanitizeString(r.data['Nama Talent 2']), onboard: r.data['Tanggal Onboard Talent 2'] || '' });
-      return addChecksum({ id: newId('spk'), namaClient: sanitizeString(r.data['Nama Client'] || ''), jenisClient: r.data['Jenis Client'] || '', namaPIC: sanitizeString(r.data['Nama PIC'] || ''), namaSales: sanitizeString(r.data['Nama Sales'] || ''), talents, nomorSPK: sanitizeString(r.data['Nomor SPK'] || ''), nominalSPK: parseNominal(r.data['Nominal SPK']), jenisTagihan: r.data['Jenis Tagihan'] || '', status: r.data['Status SPK'] || SPK_STATUS.DRAFT, invoices: [], billingPlan: [], createdAt: new Date().toISOString() });
+      return addChecksum({ id: newId('spk'), namaClient: sanitizeString(r.data['Nama Client'] || ''), jenisClient: r.data['Jenis Client'] || '', namaPIC: sanitizeString(r.data['Nama PIC'] || ''), namaSales: sanitizeString(r.data['Nama Sales'] || ''), talents, nomorSPK: sanitizeString(r.data['Nomor SPK'] || ''), nominalSPK: Math.round(parseNominal(r.data['Nominal SPK'])) || '', jenisTagihan: r.data['Jenis Tagihan'] || '', status: r.data['Status SPK'] || SPK_STATUS.DRAFT, invoices: [], billingPlan: [], createdAt: new Date().toISOString() });
     });
     const merged = [...spkData, ...newSPKs];
     onSave(merged);
@@ -189,7 +193,7 @@ export default function ListSPK({ spkData, user, onSave }) {
                       <div className="flex items-center gap-1.5">
                         <Btn variant="ghost" size="sm" onClick={() => setDetailSPK(spk)}>Detail</Btn>
                         {/* [SEC-FIX] Edit only shown if allowed */}
-                        {(user.role === ROLES.ADMIN || (user.role === ROLES.SALES && spk.namaSales === user.name && [SPK_STATUS.DRAFT, SPK_STATUS.MENUNGGU].includes(spk.status))) && (
+                        {(user.role === ROLES.ADMIN || (user.role === ROLES.FINANCE && [SPK_STATUS.MENUNGGU, SPK_STATUS.AKTIF].includes(spk.status)) || (user.role === ROLES.SALES && normalisasi(spk.namaSales) === normalisasi(user.name) && [SPK_STATUS.DRAFT, SPK_STATUS.MENUNGGU].includes(spk.status))) && (
                           <Btn variant="secondary" size="sm" onClick={() => { setEditSPK(spk); setShowModalSPK(true); }}>Edit</Btn>
                         )}
                         {/* [SEC-FIX] Delete only shown to Admin, only for Draft */}
@@ -209,6 +213,7 @@ export default function ListSPK({ spkData, user, onSave }) {
       {showModalSPK && (
         <ModalSPK
           spk={editSPK}
+          spkData={spkData}
           user={user}
           onSave={handleSaveSPK}
           onClose={() => { setShowModalSPK(false); setEditSPK(null); }}

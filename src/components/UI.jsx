@@ -22,10 +22,11 @@ export const Btn = ({ children, onClick, variant = 'primary', size = 'md', disab
   );
 };
 
-export const Input = ({ label, value, onChange, type = 'text', required = false, disabled = false, placeholder = '', className = '', error = '' }) => (
+export const Input = ({ label, value, onChange, type = 'text', required = false, disabled = false, placeholder = '', className = '', error = '', daftar = null }) => (
   <div className={`flex flex-col gap-1 ${className}`}>
     {label && <label className="text-xs font-medium text-gray-600">{label}{required && <span className="text-red-500 ml-0.5">*</span>}</label>}
     <input
+      list={daftar ? `daftar-${label}` : undefined}
       type={type}
       value={value}
       onChange={onChange}
@@ -33,11 +34,12 @@ export const Input = ({ label, value, onChange, type = 'text', required = false,
       placeholder={placeholder}
       className={`border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:bg-gray-50 disabled:text-gray-400 ${error ? 'border-red-400' : 'border-gray-300'}`}
     />
+    {daftar && <datalist id={`daftar-${label}`}>{daftar.map(n => <option key={n} value={n} />)}</datalist>}
     {error && <span className="text-xs text-red-500">{error}</span>}
   </div>
 );
 
-export const Select = ({ label, value, onChange, options = [], required = false, disabled = false, className = '' }) => (
+export const Select = ({ label, value, onChange, options = [], required = false, disabled = false, className = '', error = '' }) => (
   <div className={`flex flex-col gap-1 ${className}`}>
     {label && <label className="text-xs font-medium text-gray-600">{label}{required && <span className="text-red-500 ml-0.5">*</span>}</label>}
     <select
@@ -50,6 +52,7 @@ export const Select = ({ label, value, onChange, options = [], required = false,
         <option key={o.value ?? o} value={o.value ?? o}>{o.label ?? o}</option>
       ))}
     </select>
+    {error && <span className="text-xs text-red-500">{error}</span>}
   </div>
 );
 
