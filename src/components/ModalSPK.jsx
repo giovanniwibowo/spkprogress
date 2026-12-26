@@ -94,7 +94,7 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
     const adminOptions = (spk.invoices || []).length > 0 ? [SPK_STATUS.AKTIF, SPK_STATUS.SELESAI, SPK_STATUS.DIBATALKAN] : Object.values(SPK_STATUS);
     const transitions = {
       [ROLES.ADMIN]: adminOptions,
-      [ROLES.SALES]: [SPK_STATUS.DRAFT, SPK_STATUS.MENUNGGU],
+      [ROLES.SALES]: spk.status === SPK_STATUS.AKTIF ? [SPK_STATUS.AKTIF] : [SPK_STATUS.DRAFT, SPK_STATUS.MENUNGGU],
       [ROLES.FINANCE]: spk.status === SPK_STATUS.MENUNGGU ? [SPK_STATUS.MENUNGGU, SPK_STATUS.AKTIF] : [SPK_STATUS.AKTIF, SPK_STATUS.SELESAI],
     };
     const pilihan = transitions[user.role] || [];
@@ -102,7 +102,9 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
   };
 
   const hasInvoices = isEdit && (spk.invoices || []).length > 0;
-  const terkunci = hasInvoices;
+  // Pada SPK Aktif, Sales hanya memperbarui PIC, alamat, grup, dan talent. Data kontrak dipegang Finance/Admin.
+  const salesAktif = isEdit && user.role === ROLES.SALES && spk.status === SPK_STATUS.AKTIF;
+  const terkunci = hasInvoices || salesAktif;
   const daftarSales = [...new Set(loadUsers().filter(u => u.role === ROLES.SALES && u.active).map(u => u.name))];
   // Finance melengkapi data SPK formal dan status, bukan data klien, sales, atau talent.
   const finance = user.role === ROLES.FINANCE;
@@ -111,12 +113,13 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
     <Modal title={isEdit ? 'Edit SPK' : 'Tambah SPK Baru'} onClose={onClose} size="lg">
       <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
 
-        {hasInvoices && (
+        {salesAktif && <Alert type="info">SPK sudah Aktif. Kamu bisa memperbarui PIC, alamat, grup, dan talent. Untuk mengubah data kontrak, hubungi Finance atau Admin.</Alert>}
+        {hasInvoices && !salesAktif && (
           <Alert type="warning">Nomor SPK, Jenis Client, Nominal, Jenis Tagihan, dan Periode tidak dapat diubah karena sudah ada invoice terkait.</Alert>
         )}
 
         <div className="grid grid-cols-2 gap-3">
-          <Input label="Nama Client" value={form.namaClient} onChange={e => set('namaClient', e.target.value)} disabled={finance} required error={errors.namaClient} />
+          <Input label="Nama Client" value={form.namaClient} onChange={e => set('namaClient', e.target.value)} disabled={finance || salesAktif} required error={errors.namaClient} />
           <Select label="Jenis Client" value={form.jenisClient} onChange={e => set('jenisClient', e.target.value)} options={['Swasta', 'BUMN']} disabled={finance || terkunci} required />
           <Input label="Nama PIC Client" value={form.namaPIC} onChange={e => set('namaPIC', e.target.value)} disabled={finance} required error={errors.namaPIC} />
           <Input label="Group Client" value={form.groupClient} onChange={e => set('groupClient', e.target.value)} disabled={finance} />
@@ -147,14 +150,14 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
           <p className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">Data SPK Formal {form.status !== SPK_STATUS.AKTIF && <span className="text-gray-400 font-normal">(opsional untuk Draft/Menunggu)</span>}</p>
           <div className="grid grid-cols-2 gap-3">
             <Input label="Nomor SPK" value={form.nomorSPK} onChange={e => set('nomorSPK', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.nomorSPK} disabled={terkunci} />
-            <Input label="Judul SPK" value={form.judulSPK} onChange={e => set('judulSPK', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.judulSPK} />
-            <Input label="Tanggal Terbit SPK" value={form.tanggalTerbit} onChange={e => setForm(f => ({ ...f, tanggalTerbit: e.target.value }))} type="date" required={form.status === SPK_STATUS.AKTIF} error={errors.tanggalTerbit} />
-            <Input label="Tanggal SPK Diterima" value={form.tanggalDiterima} onChange={e => setForm(f => ({ ...f, tanggalDiterima: e.target.value }))} type="date" required={form.status === SPK_STATUS.AKTIF} error={errors.tanggalDiterima} />
+            <Input label="Judul SPK" value={form.judulSPK} onChange={e => set('judulSPK', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.judulSPK} disabled={salesAktif} />
+            <Input label="Tanggal Terbit SPK" value={form.tanggalTerbit} onChange={e => setForm(f => ({ ...f, tanggalTerbit: e.target.value }))} type="date" required={form.status === SPK_STATUS.AKTIF} error={errors.tanggalTerbit} disabled={salesAktif} />
+            <Input label="Tanggal SPK Diterima" value={form.tanggalDiterima} onChange={e => setForm(f => ({ ...f, tanggalDiterima: e.target.value }))} type="date" required={form.status === SPK_STATUS.AKTIF} error={errors.tanggalDiterima} disabled={salesAktif} />
             <Input label="Periode Mulai" value={form.periodeStart} onChange={e => setForm(f => ({ ...f, periodeStart: e.target.value }))} type="date" required={form.status === SPK_STATUS.AKTIF} error={errors.periode} disabled={terkunci} />
             <Input label="Periode Selesai" value={form.periodeEnd} onChange={e => setForm(f => ({ ...f, periodeEnd: e.target.value }))} type="date" required={form.status === SPK_STATUS.AKTIF} error={errors.periodeEnd} disabled={terkunci} />
             <RupiahInput label="Nominal SPK (IDR)" value={form.nominalSPK} onChange={v => set('nominalSPK', v)} required={form.status === SPK_STATUS.AKTIF} error={errors.nominalSPK} disabled={terkunci} />
             <Select label="Jenis Tagihan" value={form.jenisTagihan} onChange={e => setForm(f => ({ ...f, jenisTagihan: e.target.value }))} options={['', 'Bulanan', 'Per Fitur Bulanan', 'Termin']} required={form.status === SPK_STATUS.AKTIF} disabled={terkunci} error={errors.jenisTagihan} />
-            <Input label="Rekening Pembayaran" value={form.rekeningPembayaran} onChange={e => set('rekeningPembayaran', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.rekeningPembayaran} className="col-span-2" />
+            <Input label="Rekening Pembayaran" value={form.rekeningPembayaran} onChange={e => set('rekeningPembayaran', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.rekeningPembayaran} disabled={salesAktif} className="col-span-2" />
           </div>
         </div>
 

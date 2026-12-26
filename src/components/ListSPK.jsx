@@ -64,7 +64,7 @@ export default function ListSPK({ spkData, user, onSave }) {
 
   const handleImport = async (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !canUpload) return;
     e.target.value = '';
     setImporting(true);
     const result = await parseImportFile(file, user, spkData);
@@ -92,7 +92,7 @@ export default function ListSPK({ spkData, user, onSave }) {
   // [SEC-FIX] Role-based button visibility (not just disabled — completely hidden)
   const canCreateSPK = [ROLES.ADMIN, ROLES.SALES].includes(user.role);
   const canDeleteDraft = user.role === ROLES.ADMIN;
-  const canUpload = [ROLES.ADMIN, ROLES.SALES, ROLES.FINANCE].includes(user.role);
+  const canUpload = canCreateSPK; // Finance tidak membuat SPK, termasuk lewat upload
 
   return (
     <div className="space-y-4">
@@ -102,7 +102,7 @@ export default function ListSPK({ spkData, user, onSave }) {
           <p className="text-sm text-gray-500">{visible.length} SPK ditampilkan</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={downloadTemplateSPK} className="text-xs text-blue-600 hover:underline">⬇ Template SPK</button>
+          {canUpload && <button onClick={downloadTemplateSPK} className="text-xs text-blue-600 hover:underline">⬇ Template SPK</button>}
           {canUpload && (
             <>
               <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={handleImport} />
@@ -193,7 +193,7 @@ export default function ListSPK({ spkData, user, onSave }) {
                       <div className="flex items-center gap-1.5">
                         <Btn variant="ghost" size="sm" onClick={() => setDetailSPK(spk)}>Detail</Btn>
                         {/* [SEC-FIX] Edit only shown if allowed */}
-                        {(user.role === ROLES.ADMIN || (user.role === ROLES.FINANCE && [SPK_STATUS.MENUNGGU, SPK_STATUS.AKTIF].includes(spk.status)) || (user.role === ROLES.SALES && normalisasi(spk.namaSales) === normalisasi(user.name) && [SPK_STATUS.DRAFT, SPK_STATUS.MENUNGGU].includes(spk.status))) && (
+                        {(user.role === ROLES.ADMIN || (user.role === ROLES.FINANCE && [SPK_STATUS.MENUNGGU, SPK_STATUS.AKTIF].includes(spk.status)) || (user.role === ROLES.SALES && normalisasi(spk.namaSales) === normalisasi(user.name) && [SPK_STATUS.DRAFT, SPK_STATUS.MENUNGGU, SPK_STATUS.AKTIF].includes(spk.status))) && (
                           <Btn variant="secondary" size="sm" onClick={() => { setEditSPK(spk); setShowModalSPK(true); }}>Edit</Btn>
                         )}
                         {/* [SEC-FIX] Delete only shown to Admin, only for Draft */}

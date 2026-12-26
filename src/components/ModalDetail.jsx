@@ -339,7 +339,7 @@ export default function ModalDetail({ spk, spkData = [], user, onSave, onClose }
                     <div className="bg-green-50 rounded-lg p-2 text-xs">
                       <span className="font-semibold text-green-700">Terbayar: {formatRp(inv.payment.nominal)}</span>
                       <span className="ml-2 text-gray-500">({inv.payment.tanggal})</span>
-                      <span className="ml-2 text-gray-400">Fee AE: {formatRp(inv.feeAE)} — {statusFee(inv)}</span>
+                      {(user.role !== ROLES.SALES || [FEE_STATUS.BELUM_DIBAYAR, FEE_STATUS.DIBAYAR].includes(statusFee(inv))) && <span className="ml-2 text-gray-400">Fee AE: {formatRp(inv.feeAE)} — {statusFee(inv)}</span>}
                     </div>
                   )}
 
