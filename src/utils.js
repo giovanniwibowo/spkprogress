@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { INVOICE_STATUS, LS, SECURITY, DEMO_USERS, DEMO_PASSWORDS } from './constants';
+import { INVOICE_STATUS, LS, SECURITY, DEMO_USERS, DEMO_PASSWORDS, MFEE_BAWAAN, SKEMA } from './constants';
 import { bacaDaftar, bacaData, bacaSesi, hapusSesi, tulisData, tulisSesi } from './storage';
 import { cariBatas } from './batasFaktur';
 
@@ -85,7 +85,8 @@ export const tanggalLokal = (d = new Date()) => {
 
 // Tanggal dari Excel: nomor seri, "dd/mm/yyyy", atau "yyyy-mm-dd". Hasil kosong berarti tidak terbaca.
 export const parseTanggal = (val) => {
-  if (typeof val === 'number' && val > 0) return new Date(Math.round((val - 25569) * 86400000)).toISOString().slice(0, 10);
+  // Tanggal Excel berupa angka urut hari. Di luar tahun 2000-2100 berarti bukan tanggal, misalnya 20261221.
+  if (typeof val === 'number') return !(val >= 36526 && val < 73051) ? '' : new Date(Math.round((val - 25569) * 86400000)).toISOString().slice(0, 10);
   const t = String(val ?? '').trim();
   let m = t.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
   let bagian = m && [m[3], m[2], m[1]];
@@ -329,18 +330,35 @@ export const addActivityLog = ({ userId, userName, userRole, sessionId, actionTy
 // CALCULATIONS  [SEC-FIX: always derive from source, parseFloat everywhere]
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export const calcInvoice = (dpp) => {
+// dpp adalah dasar pajak. Pada skema Gaji + Management Fee, dpp = management fee dan gaji ditagihkan tanpa pajak.
+export const calcInvoice = (dpp, gaji = 0) => {
   const d = parseNominal(dpp);
+  const g = parseNominal(gaji);
   const vat = Math.round(d * 0.11);
   const pph23 = Math.round(d * 0.02);
-  const total = d + vat;
-  return { dpp: d, vat, pph23, total };
+  const total = g + d + vat;
+  return { dpp: d, gaji: g, vat, pph23, total };
 };
 
-// BUMN menyetor PPN sendiri, jadi yang diterima DPP - PPh 23. Swasta membayar DPP + PPN - PPh 23.
-export const kasDiharapkan = (dpp, jenisClient) => {
-  const { dpp: d, vat, pph23 } = calcInvoice(dpp);
-  return Math.round(jenisClient === 'BUMN' ? d - pph23 : d + vat - pph23);
+// BUMN menyetor PPN sendiri, jadi yang diterima DPP - PPh 23. Swasta membayar DPP + PPN - PPh 23. Gaji selalu diterima utuh.
+export const kasDiharapkan = (dpp, jenisClient, gaji = 0) => {
+  const { dpp: d, gaji: g, vat, pph23 } = calcInvoice(dpp, gaji);
+  return Math.round(g + (jenisClient === 'BUMN' ? d - pph23 : d + vat - pph23));
+};
+export const kasInvoice = (inv, spk) => kasDiharapkan(inv.dpp, spk.jenisClient, inv.gaji);
+
+// Nilai tagihan sebelum PPN, yaitu angka yang dibandingkan dengan nominal SPK dan nilai termin
+export const nilaiTagihan = (inv) => parseNominal(inv.dpp) + parseNominal(inv.gaji);
+
+export const persenSah = (p) => Number(p) >= 1 && Number(p) <= 100;
+
+// Memecah nilai termin menjadi gaji dan dasar pajak sesuai skema SPK
+export const pecahNilai = (nilai, spk) => {
+  const n = Math.round(parseNominal(nilai));
+  if (spk.skemaTagihan !== SKEMA.GAJI) return { gaji: 0, dpp: n };
+  const p = persenSah(spk.persenMfee) ? Number(spk.persenMfee) : 0;
+  const dpp = Math.round(n * p / (100 + p));
+  return { gaji: n - dpp, dpp };
 };
 
 export const formatRp = (n) => {
@@ -409,11 +427,13 @@ export const exportSPKToExcel = (spkList) => {
     'Tanggal Onboard': s.talents?.[0]?.onboard || '',
     'Nominal SPK': parseNominal(s.nominalSPK),
     'Jenis Tagihan': s.jenisTagihan || '',
+    'Skema Tagihan': s.skemaTagihan || SKEMA.PENUH,
+    'Management Fee (%)': s.skemaTagihan === SKEMA.GAJI ? s.persenMfee : '',
     'Tanggal SPK Diterima': s.tanggalDiterima || '',
     'Jumlah Invoice': (s.invoices || []).length,
     'Total Terbayar': (s.invoices || []).filter(i => i.status === INVOICE_STATUS.DONE).reduce((a, i) => a + parseNominal(i.payment?.nominal), 0),
-    'Sisa Piutang (akan diterima)': (s.invoices || []).filter(i => i.status !== INVOICE_STATUS.DONE).reduce((a, i) => a + kasDiharapkan(i.dpp, s.jenisClient), 0),
-    'Belum Ditagih (DPP)': Math.max(0, parseNominal(s.nominalSPK) - (s.invoices || []).reduce((a, i) => a + parseNominal(i.dpp), 0)),
+    'Sisa Piutang (akan diterima)': (s.invoices || []).filter(i => i.status !== INVOICE_STATUS.DONE).reduce((a, i) => a + kasInvoice(i, s), 0),
+    'Belum Ditagih (sebelum PPN)': Math.max(0, parseNominal(s.nominalSPK) - (s.invoices || []).reduce((a, i) => a + nilaiTagihan(i), 0)),
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -426,7 +446,8 @@ export const exportInvoiceToExcel = (spkList) => {
   const rows = [];
   spkList.forEach(s => {
     (s.invoices || []).forEach(inv => {
-      const aging = diffDays(inv.deliveryDate);
+      const aging = inv.status === INVOICE_STATUS.DONE ? null : diffDays(inv.deliveryDate);
+      const termin = (s.termins || []).find(t => t.invoiceId === inv.id);
       rows.push({
         'Nomor Invoice': sanitizeForExcel(inv.nomorInvoice || ''),
         'Nomor SPK': sanitizeForExcel(s.nomorSPK || ''),
@@ -434,17 +455,24 @@ export const exportInvoiceToExcel = (spkList) => {
         'Nama Sales': sanitizeForExcel(s.namaSales || ''),
         'Termin ke-': inv.termin || '',
         'Status Invoice': inv.status || '',
+        'Skema Tagihan': s.skemaTagihan || SKEMA.PENUH,
+        'Gaji': parseNominal(inv.gaji),
         'Nominal DPP': parseNominal(inv.dpp),
         'VAT (11%)': parseNominal(inv.vat),
         'PPh 23 (2%)': parseNominal(inv.pph23),
         'Total Invoice': parseNominal(inv.total),
+        'Akan Diterima': kasInvoice(inv, s),
+        'Tanggal BAST': termin?.tanggalBAST || '',
         'Delivery Date': inv.deliveryDate || '',
+        'TOP (hari)': inv.top ?? '',
+        'Nomor Resi': sanitizeForExcel(inv.nomorResi || ''),
         'Umur Piutang (hari)': aging ?? '',
         'Bucket Aging': aging !== null ? getAgingBucket(aging) : '',
         'Nomor Faktur': sanitizeForExcel(inv.faktur?.nomorFaktur || ''),
         'Tanggal Faktur': inv.faktur?.tanggalFaktur || '',
-        'Nominal Diterima': parseNominal(inv.payment?.nominal),
+        'Nominal Diterima': inv.payment ? parseNominal(inv.payment.nominal) : '',
         'Tanggal Payment': inv.payment?.tanggal || '',
+        'PIC Internal': sanitizeForExcel(termin?.picInternal || ''),
         'Fee AE': parseNominal(inv.feeAE),
         'Status Fee AE': inv.feeAEStatus || '',
       });
@@ -468,6 +496,7 @@ export const exportAgingToExcel = (spkList) => {
         'Nama Sales': sanitizeForExcel(s.namaSales || ''),
         'Delivery Date': inv.deliveryDate || '',
         'Status Invoice': inv.status || '',
+        'Gaji': parseNominal(inv.gaji),
         'Nominal DPP': parseNominal(inv.dpp),
         'Total Invoice': parseNominal(inv.total),
         'Umur Piutang (hari)': aging ?? '',
@@ -521,62 +550,28 @@ export const validateXlsxMagicBytes = async (file) => {
   });
 };
 
-export const parseImportFile = async (file, currentUser, spkData = []) => {
-  const validMagic = await validateXlsxMagicBytes(file);
-  if (!validMagic) return { ok: false, error: 'File bukan format Excel (.xlsx) yang valid.' };
+const MAKS_BARIS = 500;
+const MAKS_UKURAN = 5 * 1024 * 1024;
 
+// Membaca lembar pertama menjadi baris, dengan judul kolom tanpa tanda "(*)"
+export const bacaExcel = async (file) => {
+  if (file.size > MAKS_UKURAN) return { ok: false, error: 'Ukuran file lebih dari 5 MB. Pecah dulu filenya.' };
+  if (!(await validateXlsxMagicBytes(file))) return { ok: false, error: 'File bukan format Excel (.xlsx) yang valid.' };
   return new Promise((resolve) => {
     const reader = new FileReader();
+    reader.onerror = () => resolve({ ok: false, error: 'File tidak bisa dibaca. Coba pilih lagi.' });
     reader.onload = (e) => {
       try {
         // [SEC-FIX] Disable formula evaluation to prevent formula injection from uploaded files
         const wb = XLSX.read(e.target.result, { type: 'array', cellFormula: false, cellNF: false });
-        const ws = wb.Sheets[wb.SheetNames[0]];
-        const raw = XLSX.utils.sheet_to_json(ws, { defval: '' });
-
-        if (raw.length > 500) { resolve({ ok: false, error: `File berisi ${raw.length} baris. Maksimal 500 baris per upload, pecah dulu filenya.` }); return; }
-        const nomorDipakai = new Set(spkData.map(s => normalisasi(s.nomorSPK)).filter(Boolean));
-
-        const results = raw.map((mentah, idx) => {
-          // Judul kolom di template memakai tanda "(*)" untuk kolom wajib
+        const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+        if (raw.length > MAKS_BARIS) { resolve({ ok: false, error: `File berisi ${raw.length} baris. Maksimal ${MAKS_BARIS} baris per upload, pecah dulu filenya.` }); return; }
+        resolve({ ok: true, rows: raw.map(mentah => {
           const row = {};
           Object.keys(mentah).forEach(k => { row[k.replace(/\s*\(\*\)\s*$/, '').trim()] = typeof mentah[k] === 'string' ? mentah[k].trim() : mentah[k]; });
-          const errors = [];
-          if (!row['Nama Client']) errors.push('Nama Client wajib diisi');
-          if (!row['Jenis Client'] || !['BUMN', 'Swasta'].includes(row['Jenis Client'])) errors.push('Jenis Client harus BUMN atau Swasta');
-          if (!row['Nama PIC']) errors.push('Nama PIC wajib diisi');
-          if (!row['Nama Sales']) errors.push('Nama Sales wajib diisi');
-          if (!row['Nama Talent 1']) errors.push('Nama Talent 1 wajib diisi');
-          [1, 2].forEach(n => {
-            const kolom = `Tanggal Onboard Talent ${n}`;
-            const tgl = parseTanggal(row[kolom]);
-            if (row[kolom] && !tgl) errors.push(`${kolom} tidak terbaca, pakai format dd/mm/yyyy`);
-            else if (!tgl && row[`Nama Talent ${n}`]) errors.push(`${kolom} wajib diisi`);
-            row[kolom] = tgl;
-          });
-          const adaNominal = row['Nominal SPK'] !== undefined && row['Nominal SPK'] !== '';
-          if (adaNominal && parseNominal(row['Nominal SPK']) <= 0) errors.push('Nominal SPK tidak valid');
-          if (row['Jenis Tagihan'] && !['Bulanan', 'Per Fitur Bulanan', 'Termin'].includes(row['Jenis Tagihan'])) errors.push('Jenis Tagihan harus Bulanan, Per Fitur Bulanan, atau Termin');
-          if (row['Status SPK'] && !['Draft', 'Menunggu SPK'].includes(row['Status SPK'])) errors.push('Status SPK harus Draft atau Menunggu SPK. Aktifkan lewat form setelah datanya lengkap');
-          const nomor = normalisasi(row['Nomor SPK']);
-          if (nomor && nomorDipakai.has(nomor)) errors.push('Nomor SPK sudah dipakai');
-          if (nomor) nomorDipakai.add(nomor);
-
-          // [SEC-FIX] Sales can only import their own data
-          if (currentUser.role === 'Sales' && row['Nama Sales'] && normalisasi(row['Nama Sales']) !== normalisasi(currentUser.name)) {
-            errors.push(`Nama Sales harus "${currentUser.name}" untuk akun Sales`);
-          }
-
-          // Sanitize all string values
-          const sanitized = {};
-          Object.keys(row).forEach(k => {
-            sanitized[k] = typeof row[k] === 'string' ? sanitizeString(row[k]) : row[k];
-          });
-
-          return { row: idx + 2, data: sanitized, errors, valid: errors.length === 0 };
-        });
-
-        resolve({ ok: true, results });
+          Object.defineProperty(row, 'barisKe', { value: (mentah.__rowNum__ ?? 0) + 1 }); // nomor baris asli di Excel
+          return row;
+        }) });
       } catch (err) {
         resolve({ ok: false, error: 'Gagal membaca file: ' + err.message });
       }
@@ -585,26 +580,67 @@ export const parseImportFile = async (file, currentUser, spkData = []) => {
   });
 };
 
+export const parseImportFile = async (file, currentUser, spkData = []) => {
+  const isi = await bacaExcel(file);
+  if (!isi.ok) return isi;
+  const nomorDipakai = new Set(spkData.map(s => normalisasi(s.nomorSPK)).filter(Boolean));
+
+  const results = isi.rows.map((row, idx) => {
+    const errors = [];
+    if (!row['Nama Client']) errors.push('Nama Client wajib diisi');
+    if (!row['Jenis Client'] || !['BUMN', 'Swasta'].includes(row['Jenis Client'])) errors.push('Jenis Client harus BUMN atau Swasta');
+    if (!row['Nama PIC']) errors.push('Nama PIC wajib diisi');
+    if (!row['Nama Sales']) errors.push('Nama Sales wajib diisi');
+    if (!row['Nama Talent 1']) errors.push('Nama Talent 1 wajib diisi');
+    [1, 2].forEach(n => {
+      const kolom = `Tanggal Onboard Talent ${n}`;
+      const tgl = parseTanggal(row[kolom]);
+      if (row[kolom] && !tgl) errors.push(`${kolom} tidak terbaca, pakai format dd/mm/yyyy`);
+      else if (!tgl && row[`Nama Talent ${n}`]) errors.push(`${kolom} wajib diisi`);
+      row[kolom] = tgl;
+    });
+    const adaNominal = row['Nominal SPK'] !== undefined && row['Nominal SPK'] !== '';
+    if (adaNominal && parseNominal(row['Nominal SPK']) <= 0) errors.push('Nominal SPK tidak valid');
+    if (row['Jenis Tagihan'] && !['Bulanan', 'Per Fitur Bulanan', 'Termin'].includes(row['Jenis Tagihan'])) errors.push('Jenis Tagihan harus Bulanan, Per Fitur Bulanan, atau Termin');
+    if (row['Skema Tagihan'] && !Object.values(SKEMA).includes(row['Skema Tagihan'])) errors.push(`Skema Tagihan harus ${Object.values(SKEMA).join(' atau ')}`);
+    if (row['Skema Tagihan'] === SKEMA.GAJI) {
+      const p = row['Management Fee (%)'] === undefined || row['Management Fee (%)'] === '' ? MFEE_BAWAAN : Number(String(row['Management Fee (%)']).replace(',', '.').replace('%', ''));
+      if (!persenSah(p)) errors.push('Management Fee (%) harus angka 1 sampai 100, misalnya 10 untuk 10%');
+      row['Management Fee (%)'] = p;
+    }
+    if (row['Status SPK'] && !['Draft', 'Menunggu SPK'].includes(row['Status SPK'])) errors.push('Status SPK harus Draft atau Menunggu SPK. Aktifkan lewat form setelah datanya lengkap');
+    const nomor = normalisasi(row['Nomor SPK']);
+    if (nomor && nomorDipakai.has(nomor)) errors.push('Nomor SPK sudah dipakai');
+    if (nomor) nomorDipakai.add(nomor);
+
+    // [SEC-FIX] Sales can only import their own data
+    if (currentUser.role === 'Sales' && row['Nama Sales'] && normalisasi(row['Nama Sales']) !== normalisasi(currentUser.name)) {
+      errors.push(`Nama Sales harus "${currentUser.name}" untuk akun Sales`);
+    }
+
+    // Sanitize all string values
+    const sanitized = {};
+    Object.keys(row).forEach(k => {
+      sanitized[k] = typeof row[k] === 'string' ? sanitizeString(row[k]) : row[k];
+    });
+
+    return { row: row.barisKe || idx + 2, data: sanitized, errors, valid: errors.length === 0 };
+  });
+
+  return { ok: true, results };
+};
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // TEMPLATE DOWNLOAD
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const downloadTemplateSPK = () => {
-  const headers = ['Nama Client (*)', 'Jenis Client (*)', 'Nama PIC (*)', 'Nama Sales (*)', 'Nama Talent 1 (*)', 'Tanggal Onboard Talent 1 (*)', 'Nama Talent 2', 'Tanggal Onboard Talent 2', 'Nomor SPK', 'Nominal SPK', 'Jenis Tagihan', 'Status SPK'];
-  const example = ['PT Maju Bersama', 'BUMN', 'Budi Santoso', 'Andi Wijaya', 'Rizky Pratama', '01/04/2026', 'Siti Rahayu', '15/04/2026', 'SPK/2026/001', 120000000, 'Bulanan', 'Draft'];
+  const headers = ['Nama Client (*)', 'Jenis Client (*)', 'Nama PIC (*)', 'Nama Sales (*)', 'Nama Talent 1 (*)', 'Tanggal Onboard Talent 1 (*)', 'Nama Talent 2', 'Tanggal Onboard Talent 2', 'Nomor SPK', 'Nominal SPK', 'Jenis Tagihan', 'Status SPK', 'Skema Tagihan', 'Management Fee (%)'];
+  const example = ['PT Maju Bersama', 'BUMN', 'Budi Santoso', 'Andi Wijaya', 'Rizky Pratama', '01/04/2026', 'Siti Rahayu', '15/04/2026', 'SPK/2026/001', 120000000, 'Bulanan', 'Draft', SKEMA.PENUH, ''];
   const ws = XLSX.utils.aoa_to_sheet([headers, example]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Template SPK');
   XLSX.writeFile(wb, 'Template_SPK_SPKProgress.xlsx');
-};
-
-export const downloadTemplateInvoice = () => {
-  const headers = ['Nomor SPK (*)', 'Nomor Invoice (*)', 'Termin ke- (*)', 'TOP (hari) (*)', 'Nominal DPP (*)', 'Delivery Date (*)', 'Nomor Resi'];
-  const example = ['SPK/2026/001', 'INV/2026/001', 1, 30, 10000000, '01/05/2026', 'JNE123456'];
-  const ws = XLSX.utils.aoa_to_sheet([headers, example]);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Template Invoice');
-  XLSX.writeFile(wb, 'Template_Invoice_SPKProgress.xlsx');
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════

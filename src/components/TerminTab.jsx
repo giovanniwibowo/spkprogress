@@ -159,7 +159,7 @@ export default function TerminTab({ spk, spkData, user, onSave, onKirim }) {
       )}
       <div className="overflow-x-auto border border-gray-200 rounded-xl">
         <table className="w-full text-sm">
-          <thead className="bg-gray-50 border-b"><tr>{['Termin', 'Nilai (DPP)', 'Tanggal BAST', 'Status', 'PIC', 'Aksi'].map(h => <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-gray-600">{h}</th>)}</tr></thead>
+          <thead className="bg-gray-50 border-b"><tr>{['Termin', 'Nilai sebelum PPN', 'Tanggal BAST', 'Status', 'PIC', 'Aksi'].map(h => <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-gray-600">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-gray-100">
             {termins.map(t => {
               const kode = statusTermin(t, spk);

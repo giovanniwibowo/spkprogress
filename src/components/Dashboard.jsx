@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatRp, diffDays, getAgingBucket, kasDiharapkan, normalisasi } from '../utils';
+import { formatRp, diffDays, getAgingBucket, kasInvoice, normalisasi } from '../utils';
 import { daftarKejar, statusTermin } from '../termin';
 import { SPK_STATUS, INVOICE_STATUS, ROLES } from '../constants';
 
@@ -36,7 +36,7 @@ export default function Dashboard({ spkData, user, onNavigate }) {
     if (inv.status !== INVOICE_STATUS.DONE) {
       totalInvoiceTerkirim++;
       totalPiutang += parseFloat(inv.total) || 0;
-      kasMasuk += kasDiharapkan(inv.dpp, s.jenisClient);
+      kasMasuk += kasInvoice(inv, s);
     }
   }));
 

@@ -1,9 +1,9 @@
 import { INVOICE_STATUS, SPK_STATUS } from './constants';
-import { getFakturStatus, kasDiharapkan, newId, parseNominal, tanggalLokal } from './utils';
+import { getFakturStatus, kasDiharapkan, newId, nilaiTagihan, pecahNilai, parseNominal, tanggalLokal } from './utils';
 
 // ─── Termin ───────────────────────────────────────────────────────────────────
 // spk.termins = [{ id, ke, mulai, akhir, dpp, tanggalBAST, nomorInvoice, picInternal, alasanTertahan, catatan, invoiceId }]
-// Nilai yang disimpan adalah DPP. Persen selalu dihitung dari DPP, jadi jumlahnya tidak pernah meleset karena pembulatan.
+// dpp di termin adalah nilai tagihan sebelum PPN (pada skema Gaji + Management Fee: gaji + fee). Persen selalu dihitung dari DPP, jadi jumlahnya tidak pernah meleset karena pembulatan.
 
 export const ALASAN_TERTAHAN = ['SIK belum terbit', 'Output/fitur belum tuntas', 'Daily report talent kosong', 'Talent belum lengkap', 'Menunggu konfirmasi klien', 'Lainnya'];
 
@@ -43,14 +43,18 @@ export const buatTermin = (spk) => {
   if (nominal <= 0) return [];
   const periode = periodeTagihan(spk);
   const invoices = (spk.invoices || []).slice().sort((a, b) => a.termin - b.termin);
-  // SPK lama yang sudah punya invoice: tiap invoice menjadi termin, sisa nilainya dibagi ke bulan yang belum ditagih
-  const ada = invoices.map((i, idx) => terminKosong({ ke: idx + 1, dpp: i.dpp, tanggalBAST: i.deliveryDate, nomorInvoice: i.nomorInvoice, invoiceId: i.id }));
-  const sisa = nominal - invoices.reduce((a, i) => a + parseNominal(i.dpp), 0);
+  // SPK lama yang sudah punya invoice: tiap invoice menjadi termin, sisa nilainya dibagi ke bulan yang belum ditagih.
+  // Pada tagihan bulanan, nomor termin invoice dianggap bulan ke-N. Bila nomornya ganda atau di luar periode, dipakai urutannya.
+  const nomor = invoices.map(i => i.termin);
+  const nomorCocok = spk.jenisTagihan !== 'Termin' && new Set(nomor).size === nomor.length && nomor.every(n => n >= 1 && n <= periode.length);
+  const ada = invoices.map((i, idx) => terminKosong({ ke: nomorCocok ? i.termin : idx + 1, dpp: nilaiTagihan(i), tanggalBAST: i.deliveryDate, nomorInvoice: i.nomorInvoice, invoiceId: i.id }));
+  const sisa = nominal - invoices.reduce((a, i) => a + nilaiTagihan(i), 0);
+  const terpakai = new Set(ada.map(t => t.ke));
+  const bebas = periode.map((p, i) => ({ ...p, ke: i + 1 })).filter(p => !terpakai.has(p.ke));
   if (sisa <= 0) return ada;
-  const bebas = periode.slice(ada.length);
   if (bebas.length === 0) return ada.length ? [...ada, terminKosong({ ke: ada.length + 1, dpp: sisa, akhir: spk.periodeEnd || '' })] : [];
   const nilai = bagiRata(sisa, bebas.length);
-  return [...ada, ...bebas.map((p, i) => terminKosong({ ...p, ke: ada.length + i + 1, dpp: nilai[i] }))];
+  return [...ada, ...bebas.map((p, i) => terminKosong({ ...p, dpp: nilai[i] }))].sort((a, b) => a.ke - b.ke);
 };
 
 const ISIAN = ['tanggalBAST', 'nomorInvoice', 'picInternal', 'alasanTertahan', 'catatan'];
@@ -147,10 +151,10 @@ const DEKAT = 7; // hari sebelum tenggat, tagihan mulai muncul di daftar
 export const daftarKejar = (spkData, hariIni = tanggalLokal()) => {
   const rows = [];
   spkData.forEach(spk => {
-    const tambah = (o) => rows.push({ spk, nilai: kasDiharapkan(o.dpp, spk.jenisClient), ...o });
+    const tambah = (o) => rows.push({ spk, nilai: kasDiharapkan(o.dpp, spk.jenisClient, o.gaji), ...o });
     if ([SPK_STATUS.AKTIF, SPK_STATUS.SELESAI].includes(spk.status)) {
       belumDitagih(spk).forEach(t => {
-        const dasar = { id: t.id, termin: t, ke: t.ke, dpp: t.dpp, nomor: t.nomorInvoice };
+        const dasar = { id: t.id, termin: t, ke: t.ke, ...pecahNilai(t.dpp, spk), nomor: t.nomorInvoice };
         if (t.tanggalBAST) {
           const telat = selisihHari(hariIni, t.tanggalBAST);
           if (telat >= -DEKAT) tambah({ ...dasar, tindakan: 'kirim', tenggat: t.tanggalBAST, telat, mendesak: telat > 0 });
@@ -161,7 +165,7 @@ export const daftarKejar = (spkData, hariIni = tanggalLokal()) => {
     }
     (spk.invoices || []).filter(i => i.status !== INVOICE_STATUS.DONE).forEach(inv => {
       const termin = (spk.termins || []).find(t => t.invoiceId === inv.id) || null;
-      const dasar = { id: inv.id, invoice: inv, termin, ke: inv.termin, dpp: inv.dpp, nomor: inv.nomorInvoice };
+      const dasar = { id: inv.id, invoice: inv, termin, ke: inv.termin, dpp: inv.dpp, gaji: inv.gaji, nomor: inv.nomorInvoice };
       // Data lama bisa tanpa tanggal kirim atau dengan TOP tak wajar; tetap tampil, dianggap jatuh tempo hari ini
       const kirim = /^\d{4}-\d{2}-\d{2}$/.test(inv.deliveryDate || '') && !Number.isNaN(Date.parse(inv.deliveryDate)) ? inv.deliveryDate : hariIni;
       const jatuhTempo = tambahHari(kirim, Math.min(Math.max(Number(inv.top) || 0, 0), 365));

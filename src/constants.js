@@ -115,3 +115,8 @@ export const DEMO_PASSWORDS = {
   'rina@spkprogress.id': 'sales456',
   'finance@spkprogress.id': 'finance123',
 };
+
+// ─── Skema tagihan ────────────────────────────────────────────────────────────
+// Gaji + Management Fee: PPN, PPh 23, dan fee AE dihitung dari management fee saja, bukan dari gaji.
+export const SKEMA = { PENUH: 'Nilai Penuh', GAJI: 'Gaji + Management Fee' };
+export const MFEE_BAWAAN = 10; // persen dari gaji

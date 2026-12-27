@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { Modal, Input, Select, Btn, Alert } from './UI';
-import { SPK_STATUS, ROLES } from '../constants';
-import { formatRp, loadUsers, normalisasi, sanitizeString, parseNominal } from '../utils';
-import { belumDitagih, belumTerbagi } from '../termin';
+import { MFEE_BAWAAN, ROLES, SKEMA, SPK_STATUS } from '../constants';
+import { formatRp, loadUsers, normalisasi, persenSah, sanitizeString, parseNominal } from '../utils';
+import { bacaPersen, belumDitagih, belumTerbagi } from '../termin';
 import RupiahInput from './RupiahInput';
 
-const EMPTY = { namaClient: '', jenisClient: 'Swasta', namaPIC: '', groupClient: '', alamatClient: '', namaSales: '', talents: [{ id: 't1', nama: '', onboard: '', offboard: '' }], nomorSPK: '', judulSPK: '', tanggalTerbit: '', tanggalDiterima: '', periodeStart: '', periodeEnd: '', nominalSPK: '', jenisTagihan: '', rekeningPembayaran: '', deskripsi: '', status: SPK_STATUS.DRAFT };
+const EMPTY = { namaClient: '', jenisClient: 'Swasta', namaPIC: '', groupClient: '', alamatClient: '', namaSales: '', talents: [{ id: 't1', nama: '', onboard: '', offboard: '' }], nomorSPK: '', judulSPK: '', tanggalTerbit: '', tanggalDiterima: '', periodeStart: '', periodeEnd: '', nominalSPK: '', jenisTagihan: '', skemaTagihan: SKEMA.PENUH, persenMfee: '', rekeningPembayaran: '', deskripsi: '', status: SPK_STATUS.DRAFT };
 
 export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
   const isEdit = !!spk;
@@ -65,6 +65,8 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
     const sisaTermin = isEdit ? belumDitagih(spk).length : 0;
     if (form.status === SPK_STATUS.SELESAI && spk?.status !== SPK_STATUS.SELESAI && sisaTermin > 0) e.status = `Masih ada ${sisaTermin} termin yang belum ditagih`;
 
+    if (form.skemaTagihan === SKEMA.GAJI && !persenSah(bacaPersen(form.persenMfee))) e.persenMfee = 'Isi 1 sampai 100';
+
     // [SEC-FIX] Nominal must be positive
     if (form.nominalSPK && parseNominal(form.nominalSPK) <= 0) e.nominalSPK = 'Nominal harus lebih dari 0';
 
@@ -86,6 +88,7 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
     const { _alasanEdit, ...data } = bersih;
     const kurang = isEdit && data.status === SPK_STATUS.SELESAI && spk.status !== SPK_STATUS.SELESAI ? belumTerbagi(spk) : 0;
     if (kurang > 0 && !window.confirm(`Masih ada ${formatRp(kurang)} dari nominal SPK yang belum ditagih. Tetap tandai Selesai?`)) return;
+    data.persenMfee = data.skemaTagihan === SKEMA.GAJI ? bacaPersen(data.persenMfee) : '';
     onSave({ ...data, nominalSPK: data.nominalSPK === '' ? '' : parseNominal(data.nominalSPK) }, isEdit, _alasanEdit);
   };
 
@@ -121,7 +124,7 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
 
         {salesAktif && <Alert type="info">SPK sudah Aktif. Kamu bisa memperbarui PIC, alamat, grup, dan talent. Untuk mengubah data kontrak, hubungi Finance atau Admin.</Alert>}
         {hasInvoices && !salesAktif && (
-          <Alert type="warning">Nomor SPK, Jenis Client, Nominal, Jenis Tagihan, dan Periode tidak dapat diubah karena sudah ada invoice terkait.</Alert>
+          <Alert type="warning">Nomor SPK, Jenis Client, Nominal, Jenis dan Skema Tagihan, serta Periode tidak dapat diubah karena sudah ada invoice terkait.</Alert>
         )}
 
         <div className="grid grid-cols-2 gap-3">
@@ -163,6 +166,11 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
             <Input label="Periode Selesai" value={form.periodeEnd} onChange={e => setForm(f => ({ ...f, periodeEnd: e.target.value }))} type="date" required={form.status === SPK_STATUS.AKTIF} error={errors.periodeEnd} disabled={terkunci} />
             <RupiahInput label="Nominal SPK (IDR)" value={form.nominalSPK} onChange={v => set('nominalSPK', v)} required={form.status === SPK_STATUS.AKTIF} error={errors.nominalSPK} disabled={terkunci} />
             <Select label="Jenis Tagihan" value={form.jenisTagihan} onChange={e => setForm(f => ({ ...f, jenisTagihan: e.target.value }))} options={['', 'Bulanan', 'Per Fitur Bulanan', 'Termin']} required={form.status === SPK_STATUS.AKTIF} disabled={terkunci} error={errors.jenisTagihan} />
+            <Select label="Skema Tagihan" value={form.skemaTagihan || SKEMA.PENUH} onChange={e => { const v = e.target.value; setForm(f => ({ ...f, skemaTagihan: v, persenMfee: f.persenMfee || (v === SKEMA.GAJI ? MFEE_BAWAAN : '') })); }} options={Object.values(SKEMA)} disabled={terkunci} />
+            {form.skemaTagihan === SKEMA.GAJI
+              ? <Input label="Management Fee (% dari gaji)" value={String(form.persenMfee ?? '').replace('.', ',')} onChange={e => set('persenMfee', e.target.value.replace(/[^\d.,]/g, ''))} required error={errors.persenMfee} disabled={terkunci} />
+              : <div />}
+            {form.skemaTagihan === SKEMA.GAJI && <p className="col-span-2 text-xs text-gray-500">Isi Nominal SPK dengan total gaji + management fee sebelum PPN. PPN dan PPh 23 hanya dihitung dari management fee.</p>}
             <Input label="Rekening Pembayaran" value={form.rekeningPembayaran} onChange={e => set('rekeningPembayaran', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.rekeningPembayaran} disabled={salesAktif} className="col-span-2" />
           </div>
         </div>

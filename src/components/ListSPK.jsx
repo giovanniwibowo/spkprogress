@@ -1,10 +1,11 @@
 import React, { useState, useRef } from 'react';
-import { SPK_STATUS, SPK_STATUS_COLOR, ROLES } from '../constants';
-import { formatRp, parseNominal, addActivityLog, exportSPKToExcel, downloadTemplateSPK, parseImportFile, newId, normalisasi, sanitizeString, addChecksum } from '../utils';
+import { SPK_STATUS, SPK_STATUS_COLOR, ROLES, SKEMA } from '../constants';
+import { formatRp, parseNominal, addActivityLog, exportInvoiceToExcel, exportSPKToExcel, downloadTemplateSPK, parseImportFile, newId, normalisasi, sanitizeString, addChecksum } from '../utils';
 import { selaraskanTermin } from '../termin';
 import { Btn, Badge } from './UI';
 import ModalSPK from './ModalSPK';
 import ModalDetail from './ModalDetail';
+import UploadInvoice from './UploadInvoice';
 
 export default function ListSPK({ spkData, user, onSave }) {
   const [search, setSearch] = useState('');
@@ -13,6 +14,7 @@ export default function ListSPK({ spkData, user, onSave }) {
   const [editSPK, setEditSPK] = useState(null);
   const [detailSPK, setDetailSPK] = useState(null);
   const [importResult, setImportResult] = useState(null);
+  const [uploadInvoice, setUploadInvoice] = useState(false);
   const [importing, setImporting] = useState(false);
   const fileRef = useRef();
 
@@ -85,7 +87,7 @@ export default function ListSPK({ spkData, user, onSave }) {
       const talents = [];
       if (r.data['Nama Talent 1']) talents.push({ id: newId('t'), nama: sanitizeString(r.data['Nama Talent 1']), onboard: r.data['Tanggal Onboard Talent 1'] || '' });
       if (r.data['Nama Talent 2']) talents.push({ id: newId('t'), nama: sanitizeString(r.data['Nama Talent 2']), onboard: r.data['Tanggal Onboard Talent 2'] || '' });
-      return addChecksum({ id: newId('spk'), namaClient: sanitizeString(r.data['Nama Client'] || ''), jenisClient: r.data['Jenis Client'] || '', namaPIC: sanitizeString(r.data['Nama PIC'] || ''), namaSales: sanitizeString(r.data['Nama Sales'] || ''), talents, nomorSPK: sanitizeString(r.data['Nomor SPK'] || ''), nominalSPK: Math.round(parseNominal(r.data['Nominal SPK'])) || '', jenisTagihan: r.data['Jenis Tagihan'] || '', status: r.data['Status SPK'] || SPK_STATUS.DRAFT, invoices: [], billingPlan: [], createdAt: new Date().toISOString() });
+      return addChecksum({ id: newId('spk'), namaClient: sanitizeString(r.data['Nama Client'] || ''), jenisClient: r.data['Jenis Client'] || '', namaPIC: sanitizeString(r.data['Nama PIC'] || ''), namaSales: sanitizeString(r.data['Nama Sales'] || ''), talents, nomorSPK: sanitizeString(r.data['Nomor SPK'] || ''), nominalSPK: Math.round(parseNominal(r.data['Nominal SPK'])) || '', jenisTagihan: r.data['Jenis Tagihan'] || '', skemaTagihan: r.data['Skema Tagihan'] || SKEMA.PENUH, persenMfee: r.data['Skema Tagihan'] === SKEMA.GAJI ? r.data['Management Fee (%)'] : '', status: r.data['Status SPK'] || SPK_STATUS.DRAFT, invoices: [], billingPlan: [], createdAt: new Date().toISOString() });
     });
     const merged = [...spkData, ...newSPKs];
     onSave(merged);
@@ -97,6 +99,7 @@ export default function ListSPK({ spkData, user, onSave }) {
   // [SEC-FIX] Role-based button visibility (not just disabled — completely hidden)
   const canCreateSPK = [ROLES.ADMIN, ROLES.SALES].includes(user.role);
   const canDeleteDraft = user.role === ROLES.ADMIN;
+  const canUploadInvoice = [ROLES.ADMIN, ROLES.FINANCE].includes(user.role);
   const canUpload = canCreateSPK; // Finance tidak membuat SPK, termasuk lewat upload
 
   return (
@@ -116,7 +119,9 @@ export default function ListSPK({ spkData, user, onSave }) {
               </Btn>
             </>
           )}
-          <Btn variant="secondary" size="sm" onClick={() => exportSPKToExcel(visible)}>Export Excel</Btn>
+          <Btn variant="secondary" size="sm" onClick={() => exportSPKToExcel(visible)}>Export SPK</Btn>
+          <Btn variant="secondary" size="sm" onClick={() => exportInvoiceToExcel(visible)} disabled={!visible.some(s => (s.invoices || []).length > 0)}>Export Invoice</Btn>
+          {canUploadInvoice && <Btn variant="secondary" size="sm" onClick={() => setUploadInvoice(true)}>Upload Invoice</Btn>}
           {canCreateSPK && <Btn size="sm" onClick={() => setShowModalSPK(true)}>+ Tambah SPK</Btn>}
         </div>
       </div>
@@ -224,6 +229,8 @@ export default function ListSPK({ spkData, user, onSave }) {
           onClose={() => { setShowModalSPK(false); setEditSPK(null); }}
         />
       )}
+
+      {uploadInvoice && <UploadInvoice spkData={spkData} user={user} onSave={onSave} onClose={() => setUploadInvoice(false)} />}
 
       {detailSPK && (
         <ModalDetail
