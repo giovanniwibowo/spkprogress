@@ -90,7 +90,7 @@ export default function MasterFeeAE({ spkData, user, onSave }) {
             {urut.length === 0 ? (
               <div className="text-center py-12 text-gray-500 text-sm">Belum ada tarif. Tambahkan tarif untuk tiap sales supaya fee bisa dihitung.</div>
             ) : (
-              <table className="w-full text-sm">
+              <table className="tabel-kartu w-full text-sm">
                 <thead className="bg-gray-50 border-b">
                   <tr>{['Sales', 'Berlaku untuk', 'Tarif', 'Dasar tier', 'Mulai berlaku', 'Status', 'Aksi'].map(h => <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-600">{h}</th>)}</tr>
                 </thead>
@@ -99,13 +99,13 @@ export default function MasterFeeAE({ spkData, user, onSave }) {
                     const terpakai = ruleTerpakai(r.id, spkData);
                     return (
                       <tr key={r.id} className={r.aktif ? '' : 'text-gray-400'}>
-                        <td className="px-4 py-3 font-medium">{r.namaSales}</td>
-                        <td className="px-4 py-3 text-xs">{r.namaClient ? `Khusus ${r.namaClient}` : 'Semua klien'}</td>
-                        <td className="px-4 py-3 text-xs">{ringkasTier(r).map(t => <div key={t}>{t}</div>)}</td>
-                        <td className="px-4 py-3 text-xs">{r.tiers.length > 1 ? FEE_BASIS_LABEL[r.basis] : '-'}</td>
-                        <td className="px-4 py-3 text-xs whitespace-nowrap">{r.berlakuMulai}</td>
-                        <td className="px-4 py-3"><Badge label={r.aktif ? 'Aktif' : 'Nonaktif'} className={r.aktif ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-500'} /></td>
-                        <td className="px-4 py-3">
+                        <td data-label="Sales" className="px-4 py-3 font-medium">{r.namaSales}</td>
+                        <td data-label="Berlaku untuk" className="px-4 py-3 text-xs">{r.namaClient ? `Khusus ${r.namaClient}` : 'Semua klien'}</td>
+                        <td data-label="Tarif" className="px-4 py-3 text-xs">{ringkasTier(r).map(t => <div key={t}>{t}</div>)}</td>
+                        <td data-label="Dasar tier" className="px-4 py-3 text-xs">{r.tiers.length > 1 ? FEE_BASIS_LABEL[r.basis] : '-'}</td>
+                        <td data-label="Mulai berlaku" className="px-4 py-3 text-xs whitespace-nowrap">{r.berlakuMulai}</td>
+                        <td data-label="Status" className="px-4 py-3"><Badge label={r.aktif ? 'Aktif' : 'Nonaktif'} className={r.aktif ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-500'} /></td>
+                        <td data-label="Aksi" className="px-4 py-3">
                           <div className="flex gap-1.5">
                             <Btn size="sm" variant="secondary" onClick={() => setModal({ rule: r })}>Edit</Btn>
                             <Btn size="sm" variant="ghost" onClick={() => ubahAktif(r)}>{r.aktif ? 'Nonaktifkan' : 'Aktifkan'}</Btn>
@@ -255,20 +255,20 @@ function Rekap({ rules, spkData, onSave, catat }) {
       <Select value={filter} onChange={e => setFilter(e.target.value)} className="w-56" options={[{ value: '', label: 'Semua status' }, FEE_STATUS.BELUM_DIBAYAR, { value: FEE_STATUS.DIBAYAR, label: 'Sudah dibayar' }, FEE_STATUS.BELUM_DIATUR, FEE_STATUS.DATA_LAMA]} />
       <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
         {tampil.length === 0 ? <div className="text-center py-12 text-gray-500 text-sm">Belum ada tagihan yang sudah dibayar klien</div> : (
-          <table className="w-full text-sm">
+          <table className="tabel-kartu w-full text-sm">
             <thead className="bg-gray-50 border-b"><tr>{['Invoice', 'Sales', 'Klien', 'Dibayar klien', 'DPP', 'Tarif', 'Fee', 'Status', 'Aksi'].map(h => <th key={h} className="px-3 py-3 text-left text-xs font-semibold text-gray-600">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-gray-100">
               {tampil.map(r => (
                 <tr key={r.inv.id}>
-                  <td className="px-3 py-3 font-medium">{r.inv.nomorInvoice}</td>
-                  <td className="px-3 py-3 text-xs">{r.spk.namaSales}</td>
-                  <td className="px-3 py-3 text-xs">{r.spk.namaClient}</td>
-                  <td className="px-3 py-3 text-xs whitespace-nowrap">{r.inv.payment?.tanggal || '-'}</td>
-                  <td className="px-3 py-3 text-xs whitespace-nowrap">{formatRp(r.inv.dpp)}</td>
-                  <td className="px-3 py-3 text-xs whitespace-nowrap">{r.inv.feeDetail ? `${labelNilai(r.inv.feeDetail.jenis, r.inv.feeDetail.nilai)} (tier ${r.inv.feeDetail.tier})` : '-'}</td>
-                  <td className="px-3 py-3 font-medium whitespace-nowrap">{formatRp(r.inv.feeAE)}{hitunganTerbaru(r) !== null && <div className="text-xs font-normal text-orange-700">Hitungan terbaru: {formatRp(hitunganTerbaru(r))}</div>}</td>
-                  <td className="px-3 py-3"><Badge label={statusFee(r.inv) === FEE_STATUS.DIBAYAR ? 'Sudah dibayar' : statusFee(r.inv)} className={STATUS_COLOR[statusFee(r.inv)] || 'bg-gray-100 text-gray-600'} /></td>
-                  <td className="px-3 py-3">
+                  <td data-label="Invoice" className="px-3 py-3 font-medium">{r.inv.nomorInvoice}</td>
+                  <td data-label="Sales" className="px-3 py-3 text-xs">{r.spk.namaSales}</td>
+                  <td data-label="Klien" className="px-3 py-3 text-xs">{r.spk.namaClient}</td>
+                  <td data-label="Dibayar klien" className="px-3 py-3 text-xs whitespace-nowrap">{r.inv.payment?.tanggal || '-'}</td>
+                  <td data-label="DPP" className="px-3 py-3 text-xs whitespace-nowrap">{formatRp(r.inv.dpp)}</td>
+                  <td data-label="Tarif" className="px-3 py-3 text-xs whitespace-nowrap">{r.inv.feeDetail ? `${labelNilai(r.inv.feeDetail.jenis, r.inv.feeDetail.nilai)} (tier ${r.inv.feeDetail.tier})` : '-'}</td>
+                  <td data-label="Fee" className="px-3 py-3 font-medium whitespace-nowrap">{formatRp(r.inv.feeAE)}{hitunganTerbaru(r) !== null && <div className="text-xs font-normal text-orange-700">Hitungan terbaru: {formatRp(hitunganTerbaru(r))}</div>}</td>
+                  <td data-label="Status" className="px-3 py-3"><Badge label={statusFee(r.inv) === FEE_STATUS.DIBAYAR ? 'Sudah dibayar' : statusFee(r.inv)} className={STATUS_COLOR[statusFee(r.inv)] || 'bg-gray-100 text-gray-600'} /></td>
+                  <td data-label="Aksi" className="px-3 py-3">
                     <div className="flex gap-1.5">
                       {r.inv.feeAEStatus !== FEE_STATUS.DIBAYAR && <Btn size="sm" variant="secondary" onClick={() => hitungUlang(r)}>Hitung ulang</Btn>}
                       {[FEE_STATUS.BELUM_DIBAYAR, FEE_STATUS.DATA_LAMA].includes(statusFee(r.inv)) && <Btn size="sm" variant="success" onClick={() => tandaiDibayar(r)}>Tandai dibayar</Btn>}

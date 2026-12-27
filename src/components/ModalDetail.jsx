@@ -64,12 +64,12 @@ function InvoiceModal({ invoice, termin, spk, spkData, user, onSave, onClose }) 
     <Modal title={isEdit ? 'Edit Invoice' : 'Tambah Invoice'} onClose={onClose} size="md">
       <div className="space-y-3">
         {/* [SEC-FIX] Invoice can only be created for Aktif SPK */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label="Nomor Invoice" value={form.nomorInvoice} onChange={e => set('nomorInvoice', e.target.value)} required error={errors.nomorInvoice} disabled={!canEdit} />
           <Input label="Termin ke-" value={form.termin} onChange={e => set('termin', e.target.value)} type="number" error={errors.termin} disabled={!canEdit || Boolean(form.terminId)} />
           <Input label="TOP (hari)" value={form.top} onChange={e => set('top', e.target.value)} type="number" error={errors.top} disabled={!canEdit} />
           <Input label="Delivery Date" value={form.deliveryDate} onChange={e => set('deliveryDate', e.target.value)} type="date" required error={errors.deliveryDate} disabled={!canEdit} />
-          <div className="col-span-2">
+          <div className="sm:col-span-2">
             {gajiFee
               ? <RupiahInput label="Gaji (IDR)" value={form.gaji} onChange={setGaji} required error={errors.gaji || errors.dpp} disabled={!canEdit} />
               : <RupiahInput label="Nominal DPP (IDR)" value={form.dpp} onChange={v => set('dpp', v)} required error={errors.dpp} disabled={!canEdit || (!isEdit && Boolean(termin))} />}
@@ -243,26 +243,26 @@ export default function ModalDetail({ spk, spkData = [], user, tabAwal = 'info',
   return (
     <Modal title={`Detail SPK — ${spk.namaClient}`} onClose={onClose} size="xl">
       {/* Tabs */}
-      <div className="flex gap-1 border-b mb-4">
+      <div className="flex gap-1 border-b mb-4 overflow-x-auto">
         {TABS.map(t => (
           <button key={t.id} onClick={() => setActiveTab(t.id)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === t.id ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
+            className={`px-3 sm:px-4 py-2 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${activeTab === t.id ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
             {t.label}
           </button>
         ))}
       </div>
 
-      <div className="max-h-[65vh] overflow-y-auto">
+      <div className="sm:max-h-[65vh] sm:overflow-y-auto">
         {/* Info Tab */}
         {activeTab === 'info' && (
-          <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
             {[['Nama Client', spk.namaClient], ['Jenis Client', spk.jenisClient], ['Nama PIC', spk.namaPIC], ['Nama Sales', spk.namaSales], ['Nomor SPK', spk.nomorSPK || '-'], ['Judul SPK', spk.judulSPK || '-'], ['Nominal SPK', spk.nominalSPK ? formatRp(parseNominal(spk.nominalSPK)) : '-'], ['Jenis Tagihan', spk.jenisTagihan || '-'], ['Skema Tagihan', spk.skemaTagihan === SKEMA.GAJI ? `${SKEMA.GAJI} ${String(spk.persenMfee).replace('.', ',')}%` : SKEMA.PENUH], ['Tanggal Diterima', spk.tanggalDiterima || '-'], ['Status', spk.status]].map(([k, v]) => (
               <div key={k} className="flex gap-2 py-1 border-b border-gray-50">
-                <span className="text-gray-400 w-36 shrink-0">{k}</span>
-                <span className="font-medium text-gray-700">{v}</span>
+                <span className="text-gray-500 w-28 sm:w-36 shrink-0">{k}</span>
+                <span className="font-medium text-gray-700 min-w-0 [overflow-wrap:anywhere]">{v}</span>
               </div>
             ))}
-            <div className="col-span-2 mt-2">
+            <div className="sm:col-span-2 mt-2">
               <p className="text-gray-400 text-xs mb-1">Talent</p>
               {(spk.talents || []).map(t => (
                 <div key={t.id} className="text-sm text-gray-700">{t.nama} — onboard: {t.onboard || '-'}{t.offboard ? ` | offboard: ${t.offboard}` : ''}</div>
@@ -303,12 +303,12 @@ export default function ModalDetail({ spk, spkData = [], user, tabAwal = 'info',
 
               return (
                 <div key={inv.id} className="border border-gray-200 rounded-xl p-4 space-y-3">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="font-semibold text-gray-800">{inv.nomorInvoice} <span className="text-gray-400 text-xs">Termin {inv.termin}</span></p>
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-gray-800 [overflow-wrap:anywhere]">{inv.nomorInvoice} <span className="text-gray-400 text-xs">Termin {inv.termin}</span></p>
                       <Badge label={inv.status} className={`mt-1 ${INVOICE_STATUS_COLOR[inv.status]}`} />
                     </div>
-                    <div className="text-right">
+                    <div className="sm:text-right sm:shrink-0 sm:max-w-[50%]">
                       <p className="font-bold text-gray-800">{formatRp(inv.total)}</p>
                       <p className="text-xs text-gray-400">{parseNominal(inv.gaji) > 0 ? `Gaji: ${formatRp(inv.gaji)} | Fee: ${formatRp(inv.dpp)}` : `DPP: ${formatRp(inv.dpp)}`}</p>
                     </div>

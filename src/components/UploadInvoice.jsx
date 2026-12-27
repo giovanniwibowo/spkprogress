@@ -49,16 +49,16 @@ export default function UploadInvoice({ spkData, user, onSave, onClose }) {
           <>
             <p className="text-sm font-medium text-gray-800">{valid.length} baris siap disimpan, {hasil.length - valid.length} baris bermasalah</p>
             <div className="overflow-auto max-h-[45vh] border border-gray-200 rounded-xl">
-              <table className="w-full text-xs">
+              <table className="tabel-kartu w-full text-xs">
                 <thead className="bg-gray-50"><tr>{['Baris', 'SPK', 'Invoice', 'Nilai sebelum PPN', 'Hasil'].map(h => <th key={h} className="px-3 py-2 text-left font-semibold text-gray-600">{h}</th>)}</tr></thead>
                 <tbody className="divide-y divide-gray-100">
                   {hasil.map(h => (
                     <tr key={h.row} className={h.valid ? '' : 'bg-red-50'}>
-                      <td className="px-3 py-2">{h.row}</td>
-                      <td className="px-3 py-2"><div>{h.namaClient || '-'}</div><div className="text-gray-500">{h.nomorSPK}</div></td>
-                      <td className="px-3 py-2">{h.nomor || '-'}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">{h.nilai > 0 ? formatRp(h.nilai) : '-'}</td>
-                      <td className={`px-3 py-2 ${h.valid ? 'text-green-700' : 'text-red-700'}`}>{h.valid ? 'Siap disimpan' : h.errors.join('. ')}{h.valid && h.peringatan.length > 0 && <div className="text-orange-700">Periksa: {h.peringatan.join('. ')}</div>}</td>
+                      <td data-label="Baris" className="px-3 py-2">{h.row}</td>
+                      <td data-label="SPK" className="px-3 py-2"><div>{h.namaClient || '-'}</div><div className="text-gray-500">{h.nomorSPK}</div></td>
+                      <td data-label="Invoice" className="px-3 py-2">{h.nomor || '-'}</td>
+                      <td data-label="Nilai sebelum PPN" className="px-3 py-2 whitespace-nowrap">{h.nilai > 0 ? formatRp(h.nilai) : '-'}</td>
+                      <td data-label="Hasil" className={`px-3 py-2 ${h.valid ? 'text-green-700' : 'text-red-700'}`}>{h.valid ? 'Siap disimpan' : h.errors.join('. ')}{h.valid && h.peringatan.length > 0 && <div className="text-orange-700">Periksa: {h.peringatan.join('. ')}</div>}</td>
                     </tr>
                   ))}
                 </tbody>

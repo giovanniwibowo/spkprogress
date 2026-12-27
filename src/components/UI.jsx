@@ -5,7 +5,7 @@ export const Badge = ({ label, className = '' }) => (
 );
 
 export const Btn = ({ children, onClick, variant = 'primary', size = 'md', disabled = false, className = '', type = 'button' }) => {
-  const base = 'inline-flex items-center gap-1.5 font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed';
+  const base = 'inline-flex items-center justify-center min-h-[40px] sm:min-h-0 gap-1.5 font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed';
   const sizes = { sm: 'px-2.5 py-1 text-xs', md: 'px-3.5 py-1.5 text-sm', lg: 'px-5 py-2 text-sm' };
   const variants = {
     primary: 'bg-blue-600 text-white hover:bg-blue-700 focus:ring-blue-500',
@@ -73,13 +73,13 @@ export const Textarea = ({ label, value, onChange, rows = 3, required = false, d
 export const Modal = ({ title, onClose, children, size = 'md' }) => {
   const sizes = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl' };
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 overflow-y-auto pt-10 pb-10">
-      <div className={`bg-white rounded-xl shadow-xl w-full mx-4 ${sizes[size]}`}>
-        <div className="flex items-center justify-between px-5 py-4 border-b">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 overflow-y-auto py-3 sm:py-10">
+      <div className={`bg-white rounded-xl shadow-xl w-full mx-2 sm:mx-4 min-w-0 ${sizes[size]}`}>
+        <div className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-4 border-b gap-3">
           <h3 className="font-semibold text-gray-800">{title}</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
+          <button onClick={onClose} aria-label="Tutup" className="text-gray-500 hover:text-gray-700 text-xl leading-none w-10 h-10 sm:w-6 sm:h-6 shrink-0">&times;</button>
         </div>
-        <div className="px-5 py-4">{children}</div>
+        <div className="px-4 sm:px-5 py-4">{children}</div>
       </div>
     </div>
   );

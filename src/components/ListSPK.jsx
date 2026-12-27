@@ -110,7 +110,7 @@ export default function ListSPK({ spkData, user, onSave }) {
           <p className="text-sm text-gray-500">{visible.length} SPK ditampilkan</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          {canUpload && <button onClick={downloadTemplateSPK} className="text-xs text-blue-600 hover:underline">⬇ Template SPK</button>}
+          {canUpload && <Btn variant="ghost" size="sm" onClick={downloadTemplateSPK}>⬇ Template SPK</Btn>}
           {canUpload && (
             <>
               <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={handleImport} />
@@ -146,15 +146,15 @@ export default function ListSPK({ spkData, user, onSave }) {
         <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
           <h4 className="font-semibold text-gray-800 text-sm">Preview Import ({importResult.filter(r => r.valid).length} valid, {importResult.filter(r => !r.valid).length} error)</h4>
           <div className="overflow-x-auto max-h-60 overflow-y-auto">
-            <table className="w-full text-xs">
+            <table className="tabel-kartu w-full text-xs">
               <thead><tr className="bg-gray-50"><th className="px-2 py-1 text-left">Baris</th><th className="px-2 py-1 text-left">Client</th><th className="px-2 py-1 text-left">Status</th><th className="px-2 py-1 text-left">Error</th></tr></thead>
               <tbody>
                 {importResult.map(r => (
                   <tr key={r.row} className={r.valid ? 'bg-green-50' : 'bg-red-50'}>
-                    <td className="px-2 py-1">{r.row}</td>
-                    <td className="px-2 py-1">{r.data['Nama Client']}</td>
-                    <td className="px-2 py-1">{r.valid ? '✓ Valid' : '✗ Error'}</td>
-                    <td className="px-2 py-1 text-red-600">{r.errors.join('; ')}</td>
+                    <td data-label="Baris" className="px-2 py-1">{r.row}</td>
+                    <td data-label="Client" className="px-2 py-1">{r.data['Nama Client']}</td>
+                    <td data-label="Status" className="px-2 py-1">{r.valid ? '✓ Valid' : '✗ Error'}</td>
+                    <td data-label="Error" className="px-2 py-1 text-red-600">{r.errors.join('; ')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -168,11 +168,11 @@ export default function ListSPK({ spkData, user, onSave }) {
       )}
 
       {/* SPK Table */}
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
         {visible.length === 0 ? (
           <div className="text-center py-12 text-gray-400 text-sm">Tidak ada SPK ditemukan</div>
         ) : (
-          <table className="w-full text-sm">
+          <table className="tabel-kartu w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
                 {['Nomor SPK / Client', 'Status', 'Sales', 'Nominal SPK', 'Invoice', 'Aksi'].map(h => (
@@ -186,20 +186,20 @@ export default function ListSPK({ spkData, user, onSave }) {
                 const outstanding = (spk.invoices || []).filter(i => i.status !== 'Done Payment').length;
                 return (
                   <tr key={spk.id} className={`hover:bg-gray-50 ${spk._tampered ? 'bg-red-50' : ''}`}>
-                    <td className="px-4 py-3">
+                    <td data-label="Nomor SPK / Client" className="px-4 py-3">
                       <div className="font-medium text-gray-800">{spk.namaClient}</div>
                       <div className="text-xs text-gray-400">{spk.nomorSPK || <span className="italic">Pre-SPK</span>}</div>
                       {spk._tampered && <span className="text-xs text-red-600 font-semibold">⚠ Data mungkin dimanipulasi</span>}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Status" className="px-4 py-3">
                       <Badge label={spk.status} className={SPK_STATUS_COLOR[spk.status]} />
                     </td>
-                    <td className="px-4 py-3 text-gray-600 text-xs">{spk.namaSales}</td>
-                    <td className="px-4 py-3 text-gray-700 text-sm">{spk.nominalSPK ? formatRp(parseNominal(spk.nominalSPK)) : <span className="text-gray-400 italic">-</span>}</td>
-                    <td className="px-4 py-3 text-xs text-gray-500">
+                    <td data-label="Sales" className="px-4 py-3 text-gray-600 text-xs">{spk.namaSales}</td>
+                    <td data-label="Nominal SPK" className="px-4 py-3 text-gray-700 text-sm">{spk.nominalSPK ? formatRp(parseNominal(spk.nominalSPK)) : <span className="text-gray-400 italic">-</span>}</td>
+                    <td data-label="Invoice" className="px-4 py-3 text-xs text-gray-500">
                       {invCount > 0 ? `${invCount} invoice (${outstanding} outstanding)` : <span className="italic">-</span>}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Aksi" className="px-4 py-3">
                       <div className="flex items-center gap-1.5">
                         <Btn variant="ghost" size="sm" onClick={() => setDetailSPK(spk)}>Detail</Btn>
                         {/* [SEC-FIX] Edit only shown if allowed */}

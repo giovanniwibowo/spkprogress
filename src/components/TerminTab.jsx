@@ -101,7 +101,7 @@ function PembagianModal({ spk, user, onSave, onClose }) {
     <Modal title="Atur Pembagian Termin" onClose={onClose} size="md">
       <div className="space-y-3">
         <div className="flex items-center justify-between text-sm"><span className="text-gray-600">Nominal SPK: <strong>{formatRp(nominal)}</strong></span><Btn size="sm" variant="ghost" onClick={rata}>Bagi rata</Btn></div>
-        <div className="space-y-2 max-h-[45vh] overflow-y-auto pr-1">
+        <div className="space-y-2 sm:max-h-[45vh] sm:overflow-y-auto pr-1">
           {rows.map((r, i) => (
             <div key={r.id} className="flex items-end gap-2">
               <Input label={`Termin ${i + 1} (%)`} value={r.teks} onChange={e => setPersen(i, e.target.value)} disabled={Boolean(r.invoiceId)} className="w-32" />
@@ -158,19 +158,19 @@ export default function TerminTab({ spk, spkData, user, onSave, onKirim }) {
         </Alert>
       )}
       <div className="overflow-x-auto border border-gray-200 rounded-xl">
-        <table className="w-full text-sm">
+        <table className="tabel-kartu w-full text-sm">
           <thead className="bg-gray-50 border-b"><tr>{['Termin', 'Nilai sebelum PPN', 'Tanggal BAST', 'Status', 'PIC', 'Aksi'].map(h => <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-gray-600">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-gray-100">
             {termins.map(t => {
               const kode = statusTermin(t, spk);
               return (
                 <tr key={t.id} data-termin={t.ke}>
-                  <td className="px-3 py-2"><div className="font-medium">{t.ke}</div>{t.mulai && <div className="text-xs text-gray-500 whitespace-nowrap">{t.mulai} s.d. {t.akhir}</div>}</td>
-                  <td className="px-3 py-2 whitespace-nowrap"><div>{formatRp(t.dpp)}</div><div className="text-xs text-gray-500">{teksPersen(persenTermin(t.dpp, nominal))}%</div></td>
-                  <td className="px-3 py-2 text-xs whitespace-nowrap">{t.tanggalBAST || '-'}</td>
-                  <td className="px-3 py-2"><Badge label={STATUS_TERMIN[kode][0]} className={STATUS_TERMIN[kode][1]} />{t.alasanTertahan && kode !== 'lunas' && <div className="text-xs text-orange-700 mt-1">Tertahan: {t.alasanTertahan === 'Lainnya' ? t.catatan : t.alasanTertahan}</div>}</td>
-                  <td className="px-3 py-2 text-xs">{t.picInternal || '-'}</td>
-                  <td className="px-3 py-2">
+                  <td data-label="Termin" className="px-3 py-2"><div className="font-medium">{t.ke}</div>{t.mulai && <div className="text-xs text-gray-500 whitespace-nowrap">{t.mulai} s.d. {t.akhir}</div>}</td>
+                  <td data-label="Nilai sebelum PPN" className="px-3 py-2 whitespace-nowrap"><div>{formatRp(t.dpp)}</div><div className="text-xs text-gray-500">{teksPersen(persenTermin(t.dpp, nominal))}%</div></td>
+                  <td data-label="Tanggal BAST" className="px-3 py-2 text-xs whitespace-nowrap">{t.tanggalBAST || '-'}</td>
+                  <td data-label="Status" className="px-3 py-2"><Badge label={STATUS_TERMIN[kode][0]} className={STATUS_TERMIN[kode][1]} />{t.alasanTertahan && kode !== 'lunas' && <div className="text-xs text-orange-700 mt-1">Tertahan: {t.alasanTertahan === 'Lainnya' ? t.catatan : t.alasanTertahan}</div>}</td>
+                  <td data-label="PIC" className="px-3 py-2 text-xs">{t.picInternal || '-'}</td>
+                  <td data-label="Aksi" className="px-3 py-2">
                     {bisaKelola && kode !== 'lunas' && (
                       <div className="flex gap-1.5">
                         <Btn size="sm" variant="secondary" onClick={() => setEdit(t)}>Ubah</Btn>

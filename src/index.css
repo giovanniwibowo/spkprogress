@@ -3,3 +3,32 @@
 @tailwind utilities;
 * { box-sizing: border-box; }
 body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f8fafc; }
+
+/* Area slip hanya muncul di kertas */
+.area-cetak { display: none; }
+@media print {
+  body.cetak-slip #root { display: none; }
+  body.cetak-slip .area-cetak { display: block; }
+  body.cetak-slip { background: #fff; }
+  .area-cetak tr { break-inside: avoid; }
+}
+
+/* Layar HP */
+@media screen and (max-width: 639px) {
+  /* Di bawah 16px, iPhone memperbesar halaman saat kolom disentuh */
+  input:not([type='checkbox']), select, textarea { font-size: 16px !important; min-height: 42px; min-width: 0; max-width: 100%; }
+  input[type='checkbox'] { width: 20px; height: 20px; }
+
+  /* Tiap baris tabel menjadi kartu; judul kolom diambil dari data-label */
+  .tabel-kartu, .tabel-kartu tbody, .tabel-kartu tr, .tabel-kartu td { display: block; width: 100%; }
+  .tabel-kartu thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tabel-kartu tr { padding: 10px 12px; }
+  .tabel-kartu td { display: grid; grid-template-columns: 34% minmax(0, 1fr); column-gap: 12px; justify-items: end; padding: 4px 0; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+  .tabel-kartu td::before { content: attr(data-label); grid-column: 1; grid-row: 1 / span 99; justify-self: start; text-align: left; font-size: 12px; font-weight: 400; color: #6b7280; }
+  .tabel-kartu td[data-label='Aksi'] { display: block; padding: 8px 0 0; }
+  .tabel-kartu td[data-label='Aksi']::before { content: none; }
+  .tabel-kartu td[data-label='Aksi']:empty { display: none; }
+  .tabel-kartu td[data-label='Aksi'] > div { flex-wrap: wrap; justify-content: flex-end; }
+  .tabel-kartu td[colspan] { display: block; padding: 4px 0; text-align: left; }
+  .tabel-kartu td[colspan]::before { content: none; }
+}

@@ -8,7 +8,7 @@ const Card = ({ label, value, sub, color = 'blue' }) => {
   return (
     <div className={`rounded-xl border-l-4 p-4 ${colors[color]}`}>
       <p className="text-xs font-medium opacity-70 mb-1">{label}</p>
-      <p className="text-2xl font-bold">{value}</p>
+      <p className={`${String(value).length > 16 ? 'text-xs sm:text-lg' : 'text-base sm:text-2xl'} font-bold [overflow-wrap:anywhere]`}>{value}</p>
       {sub && <p className="text-xs opacity-60 mt-0.5">{sub}</p>}
     </div>
   );
@@ -77,7 +77,7 @@ export default function Dashboard({ spkData, user, onNavigate }) {
       )}
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Card label="Total SPK Aktif" value={formatRp(totalAktifNominal)} color="blue" />
         <Card label="Invoice Outstanding" value={totalInvoiceTerkirim} sub="belum terbayar" color="amber" />
         <Card label="Total Piutang" value={formatRp(totalPiutang)} sub={`akan diterima ${formatRp(kasMasuk)}`} color="red" />
@@ -87,7 +87,7 @@ export default function Dashboard({ spkData, user, onNavigate }) {
       {/* Pipeline */}
       <div className="bg-white rounded-xl border border-gray-200 p-5">
         <h3 className="font-semibold text-gray-700 mb-4 text-sm">Pipeline SPK — Pre-SPK sampai Done Payment</h3>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:flex-wrap">
           {PIPELINE.map((stage, i) => (
             <React.Fragment key={stage.key}>
               <button
@@ -97,7 +97,7 @@ export default function Dashboard({ spkData, user, onNavigate }) {
                 <span className="text-2xl font-bold">{pipeline[stage.key]}</span>
                 <span className="text-xs font-medium mt-0.5 text-center leading-tight">{stage.label}</span>
               </button>
-              {i < PIPELINE.length - 1 && <span className="text-gray-400 text-lg">→</span>}
+              {i < PIPELINE.length - 1 && <span className="hidden sm:inline text-gray-400 text-lg">→</span>}
             </React.Fragment>
           ))}
         </div>
@@ -106,7 +106,7 @@ export default function Dashboard({ spkData, user, onNavigate }) {
       {/* Aging distribution: Sales tidak punya akses aging */}
       {user.role !== ROLES.SALES && <div className="bg-white rounded-xl border border-gray-200 p-5">
         <h3 className="font-semibold text-gray-700 mb-4 text-sm">Distribusi Aging Piutang</h3>
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { label: '0–30 hari', key: '0-30', color: 'bg-green-100 text-green-800' },
             { label: '31–60 hari', key: '31-60', color: 'bg-yellow-100 text-yellow-800' },

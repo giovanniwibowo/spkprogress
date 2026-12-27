@@ -120,19 +120,19 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
 
   return (
     <Modal title={isEdit ? 'Edit SPK' : 'Tambah SPK Baru'} onClose={onClose} size="lg">
-      <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+      <div className="space-y-4 sm:max-h-[70vh] sm:overflow-y-auto pr-1">
 
         {salesAktif && <Alert type="info">SPK sudah Aktif. Kamu bisa memperbarui PIC, alamat, grup, dan talent. Untuk mengubah data kontrak, hubungi Finance atau Admin.</Alert>}
         {hasInvoices && !salesAktif && (
           <Alert type="warning">Nomor SPK, Jenis Client, Nominal, Jenis dan Skema Tagihan, serta Periode tidak dapat diubah karena sudah ada invoice terkait.</Alert>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label="Nama Client" value={form.namaClient} onChange={e => set('namaClient', e.target.value)} disabled={finance || salesAktif} required error={errors.namaClient} />
           <Select label="Jenis Client" value={form.jenisClient} onChange={e => set('jenisClient', e.target.value)} options={['Swasta', 'BUMN']} disabled={finance || terkunci} required />
           <Input label="Nama PIC Client" value={form.namaPIC} onChange={e => set('namaPIC', e.target.value)} disabled={finance} required error={errors.namaPIC} />
           <Input label="Group Client" value={form.groupClient} onChange={e => set('groupClient', e.target.value)} disabled={finance} />
-          <Input label="Alamat Client" value={form.alamatClient} onChange={e => set('alamatClient', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.alamatClient} className="col-span-2" />
+          <Input label="Alamat Client" value={form.alamatClient} onChange={e => set('alamatClient', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.alamatClient} className="sm:col-span-2" />
           <Input label="Nama Sales" daftar={daftarSales} value={form.namaSales} onChange={e => set('namaSales', e.target.value)} required disabled={finance || user.role === ROLES.SALES} error={errors.namaSales} />
           <Select label="Status SPK" value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))} options={statusOptions()} required error={errors.status} />
         </div>
@@ -144,10 +144,10 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
             <Btn variant="ghost" size="sm" onClick={addTalent} disabled={finance}>+ Tambah Talent</Btn>
           </div>
           {form.talents.map((t, i) => (
-            <div key={t.id} className="flex gap-2 mb-2 items-end">
-              <Input label={i === 0 ? 'Nama Talent 1' : `Nama Talent ${i + 1}`} value={t.nama} onChange={e => setTalent(i, 'nama', e.target.value)} disabled={finance} required={i === 0} error={i === 0 ? errors.talent0 : ''} className="flex-1" />
-              <Input label="Onboard" value={t.onboard} onChange={e => setTalent(i, 'onboard', e.target.value)} disabled={finance} type="date" required={i === 0} error={i === 0 ? errors.onboard0 : ''} />
-              <Input label="Offboard" value={t.offboard || ''} onChange={e => setTalent(i, 'offboard', e.target.value)} disabled={finance} type="date" />
+            <div key={t.id} className="flex flex-wrap sm:flex-nowrap gap-2 mb-4 sm:mb-2 items-end">
+              <Input label={i === 0 ? 'Nama Talent 1' : `Nama Talent ${i + 1}`} value={t.nama} onChange={e => setTalent(i, 'nama', e.target.value)} disabled={finance} required={i === 0} error={i === 0 ? errors.talent0 : ''} className="w-full sm:w-auto sm:flex-1" />
+              <Input label="Onboard" value={t.onboard} onChange={e => setTalent(i, 'onboard', e.target.value)} disabled={finance} type="date" required={i === 0} error={i === 0 ? errors.onboard0 : ''} className="flex-1 sm:flex-none min-w-0" />
+              <Input label="Offboard" value={t.offboard || ''} onChange={e => setTalent(i, 'offboard', e.target.value)} disabled={finance} type="date" className="flex-1 sm:flex-none min-w-0" />
               {i > 0 && !finance && <Btn variant="danger" size="sm" onClick={() => removeTalent(i)} className="mb-0.5">✕</Btn>}
             </div>
           ))}
@@ -157,7 +157,7 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
         {/* SPK fields */}
         <div className="border-t pt-3">
           <p className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">Data SPK Formal {form.status !== SPK_STATUS.AKTIF && <span className="text-gray-400 font-normal">(opsional untuk Draft/Menunggu)</span>}</p>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input label="Nomor SPK" value={form.nomorSPK} onChange={e => set('nomorSPK', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.nomorSPK} disabled={terkunci} />
             <Input label="Judul SPK" value={form.judulSPK} onChange={e => set('judulSPK', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.judulSPK} disabled={salesAktif} />
             <Input label="Tanggal Terbit SPK" value={form.tanggalTerbit} onChange={e => setForm(f => ({ ...f, tanggalTerbit: e.target.value }))} type="date" required={form.status === SPK_STATUS.AKTIF} error={errors.tanggalTerbit} disabled={salesAktif} />
@@ -169,9 +169,9 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
             <Select label="Skema Tagihan" value={form.skemaTagihan || SKEMA.PENUH} onChange={e => { const v = e.target.value; setForm(f => ({ ...f, skemaTagihan: v, persenMfee: f.persenMfee || (v === SKEMA.GAJI ? MFEE_BAWAAN : '') })); }} options={Object.values(SKEMA)} disabled={terkunci} />
             {form.skemaTagihan === SKEMA.GAJI
               ? <Input label="Management Fee (% dari gaji)" value={String(form.persenMfee ?? '').replace('.', ',')} onChange={e => set('persenMfee', e.target.value.replace(/[^\d.,]/g, ''))} required error={errors.persenMfee} disabled={terkunci} />
-              : <div />}
-            {form.skemaTagihan === SKEMA.GAJI && <p className="col-span-2 text-xs text-gray-500">Isi Nominal SPK dengan total gaji + management fee sebelum PPN. PPN dan PPh 23 hanya dihitung dari management fee.</p>}
-            <Input label="Rekening Pembayaran" value={form.rekeningPembayaran} onChange={e => set('rekeningPembayaran', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.rekeningPembayaran} disabled={salesAktif} className="col-span-2" />
+              : <div className="hidden sm:block" />}
+            {form.skemaTagihan === SKEMA.GAJI && <p className="sm:col-span-2 text-xs text-gray-500">Isi Nominal SPK dengan total gaji + management fee sebelum PPN. PPN dan PPh 23 hanya dihitung dari management fee.</p>}
+            <Input label="Rekening Pembayaran" value={form.rekeningPembayaran} onChange={e => set('rekeningPembayaran', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.rekeningPembayaran} disabled={salesAktif} className="sm:col-span-2" />
           </div>
         </div>
 

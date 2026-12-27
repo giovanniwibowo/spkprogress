@@ -70,7 +70,7 @@ export default function UserManagement({ user, spkData, onSaveSPK }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h2 className="text-lg font-bold text-gray-800">Manajemen User</h2>
           <p className="text-sm text-gray-500">{users.length} user terdaftar</p>
@@ -83,8 +83,8 @@ export default function UserManagement({ user, spkData, onSaveSPK }) {
         <Select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} options={[{ value: '', label: 'Semua Status' }, { value: 'aktif', label: 'Aktif' }, { value: 'nonaktif', label: 'Non-Aktif' }]} />
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        <table className="w-full text-sm">
+      <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+        <table className="tabel-kartu w-full text-sm">
           <thead className="bg-gray-50 border-b">
             <tr>
               {['Nama', 'Email', 'Role', 'Status', 'Terakhir Login', 'Aksi'].map(h => (
@@ -95,14 +95,14 @@ export default function UserManagement({ user, spkData, onSaveSPK }) {
           <tbody className="divide-y divide-gray-100">
             {filtered.map(u => (
               <tr key={u.id} className={`hover:bg-gray-50 ${!u.active ? 'opacity-50' : ''}`}>
-                <td className="px-4 py-3 font-medium text-gray-800">{u.name}</td>
-                <td className="px-4 py-3 text-gray-500 text-xs">{u.email}</td>
-                <td className="px-4 py-3"><Badge label={u.role} className={ROLE_COLOR[u.role]} /></td>
-                <td className="px-4 py-3">
+                <td data-label="Nama" className="px-4 py-3 font-medium text-gray-800">{u.name}</td>
+                <td data-label="Email" className="px-4 py-3 text-gray-500 text-xs">{u.email}</td>
+                <td data-label="Role" className="px-4 py-3"><Badge label={u.role} className={ROLE_COLOR[u.role]} /></td>
+                <td data-label="Status" className="px-4 py-3">
                   <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${u.active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-500'}`}>{u.active ? 'Aktif' : 'Non-Aktif'}</span>
                 </td>
-                <td className="px-4 py-3 text-xs text-gray-400">{u.lastLogin ? `${tanggalLokal(new Date(u.lastLogin))} ${new Date(u.lastLogin).toTimeString().slice(0, 5)}` : '-'}</td>
-                <td className="px-4 py-3">
+                <td data-label="Terakhir Login" className="px-4 py-3 text-xs text-gray-400">{u.lastLogin ? `${tanggalLokal(new Date(u.lastLogin))} ${new Date(u.lastLogin).toTimeString().slice(0, 5)}` : '-'}</td>
+                <td data-label="Aksi" className="px-4 py-3">
                   <div className="flex gap-1.5">
                     <Btn variant="secondary" size="sm" onClick={() => { setEditUser(u); setShowModal(true); }}>Edit</Btn>
                     {u.id !== user.id && (

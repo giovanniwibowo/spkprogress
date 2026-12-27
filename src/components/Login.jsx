@@ -75,7 +75,7 @@ export default function Login({ onLogin }) {
 
         <div className="mt-6 border-t pt-4">
           <p className="text-xs text-gray-400 text-center mb-2">Akun demo:</p>
-          <div className="grid grid-cols-2 gap-1 text-xs text-gray-500">
+          <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-xs text-gray-500">
             <span>admin@spkprogress.id</span><span className="text-gray-400">admin123</span>
             <span>andi@spkprogress.id</span><span className="text-gray-400">sales123</span>
             <span>finance@spkprogress.id</span><span className="text-gray-400">finance123</span>

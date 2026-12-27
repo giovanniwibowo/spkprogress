@@ -51,7 +51,7 @@ export default function ActivityLog({ user }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h2 className="text-lg font-bold text-gray-800">Activity Log</h2>
           <p className="text-sm text-gray-500">
@@ -98,11 +98,11 @@ export default function ActivityLog({ user }) {
       </div>
 
       {/* Log table */}
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
         {pageItems.length === 0 ? (
           <div className="text-center py-12 text-gray-400 text-sm">Tidak ada aktivitas ditemukan</div>
         ) : (
-          <table className="w-full text-sm">
+          <table className="tabel-kartu w-full text-sm">
             <thead className="bg-gray-50 border-b">
               <tr>
                 {['Waktu', 'User', 'Action', 'Kategori', 'Aksi', 'Referensi'].map(h => (
@@ -117,17 +117,17 @@ export default function ActivityLog({ user }) {
                     className="hover:bg-gray-50 cursor-pointer"
                     onClick={() => setExpanded(expanded === l.id ? null : l.id)}
                   >
-                    <td className="px-3 py-2 text-xs text-gray-500 whitespace-nowrap">{fmtTs(l.timestamp)}</td>
-                    <td className="px-3 py-2">
+                    <td data-label="Waktu" className="px-3 py-2 text-xs text-gray-500 whitespace-nowrap">{fmtTs(l.timestamp)}</td>
+                    <td data-label="User" className="px-3 py-2">
                       <span className="font-medium text-gray-800 text-xs">{l.userName}</span>
                       <span className="ml-1 text-gray-400 text-xs">({l.userRole})</span>
                     </td>
-                    <td className="px-3 py-2">
+                    <td data-label="Action" className="px-3 py-2">
                       <Badge label={l.actionType} className={ACTION_TYPE_COLOR[l.actionType]} />
                     </td>
-                    <td className="px-3 py-2 text-xs text-gray-500">{l.kategori}</td>
-                    <td className="px-3 py-2 text-xs text-gray-700">{l.aksi}</td>
-                    <td className="px-3 py-2 text-xs text-gray-400">{l.referensiLabel}</td>
+                    <td data-label="Kategori" className="px-3 py-2 text-xs text-gray-500">{l.kategori}</td>
+                    <td data-label="Aktivitas" className="px-3 py-2 text-xs text-gray-700">{l.aksi}</td>
+                    <td data-label="Referensi" className="px-3 py-2 text-xs text-gray-400">{l.referensiLabel}</td>
                   </tr>
                   {expanded === l.id && (
                     <tr className="bg-blue-50">

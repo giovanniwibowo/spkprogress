@@ -99,21 +99,21 @@ export default function DaftarKejar({ spkData, user, onSave }) {
 
       <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
         {rows.length === 0 ? <div className="text-center py-12 text-gray-500 text-sm">Tidak ada tagihan yang perlu dikejar</div> : (
-          <table className="w-full text-sm">
+          <table className="tabel-kartu w-full text-sm">
             <thead className="bg-gray-50 border-b"><tr>{['Tindakan', 'Klien', 'Tagihan', 'Akan diterima', 'Tenggat', 'PIC dan kendala', 'Aksi'].map(h => <th key={h} className="px-3 py-3 text-left text-xs font-semibold text-gray-600">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-gray-100">
               {rows.map(r => (
                 <tr key={r.id}>
-                  <td className="px-3 py-3"><Badge label={TINDAKAN[r.tindakan]} className={WARNA[r.tindakan]} /></td>
-                  <td className="px-3 py-3"><div className="font-medium text-gray-800">{r.spk.namaClient}</div><div className="text-xs text-gray-500">{r.spk.nomorSPK}</div></td>
-                  <td className="px-3 py-3 text-xs"><div>Termin {r.ke}</div><div className="text-gray-500">{r.nomor || 'Belum ada nomor'}</div></td>
-                  <td className="px-3 py-3 whitespace-nowrap font-medium">{formatRp(r.nilai)}</td>
-                  <td className="px-3 py-3 text-xs whitespace-nowrap"><div>{r.tenggat}</div><div className={r.telat > 0 ? 'text-red-700 font-semibold' : 'text-gray-500'}>{teksWaktu(r)}</div>{r.batas && r.batas.sisa <= 7 && <div className="text-orange-700">Batas faktur {r.batas.tanggalExpired}</div>}</td>
-                  <td className="px-3 py-3 text-xs">
+                  <td data-label="Tindakan" className="px-3 py-3"><Badge label={TINDAKAN[r.tindakan]} className={WARNA[r.tindakan]} /></td>
+                  <td data-label="Klien" className="px-3 py-3"><div className="font-medium text-gray-800">{r.spk.namaClient}</div><div className="text-xs text-gray-500">{r.spk.nomorSPK}</div></td>
+                  <td data-label="Tagihan" className="px-3 py-3 text-xs"><div>Termin {r.ke}</div><div className="text-gray-500">{r.nomor || 'Belum ada nomor'}</div></td>
+                  <td data-label="Akan diterima" className="px-3 py-3 whitespace-nowrap font-medium">{formatRp(r.nilai)}</td>
+                  <td data-label="Tenggat" className="px-3 py-3 text-xs whitespace-nowrap"><div>{r.tenggat}</div><div className={r.telat > 0 ? 'text-red-700 font-semibold' : 'text-gray-500'}>{teksWaktu(r)}</div>{r.batas && r.batas.sisa <= 7 && <div className="text-orange-700">Batas faktur {r.batas.tanggalExpired}</div>}</td>
+                  <td data-label="PIC dan kendala" className="px-3 py-3 text-xs">
                     <div>{r.termin?.picInternal || 'Belum ada PIC'}</div>
                     {r.termin?.alasanTertahan ? <div className="text-orange-700">{r.termin.alasanTertahan === 'Lainnya' ? r.termin.catatan : r.termin.alasanTertahan}</div> : r.telat > 0 && <div className="text-red-700">Alasan belum diisi</div>}
                   </td>
-                  <td className="px-3 py-3"><div className="flex gap-1.5">
+                  <td data-label="Aksi" className="px-3 py-3"><div className="flex gap-1.5">
                     <Btn size="sm" onClick={() => setBuka({ spkId: r.spk.id, tab: r.invoice ? 'invoice' : 'termin' })}>Buka</Btn>
                     {r.termin && r.spk.status === SPK_STATUS.AKTIF && <Btn size="sm" variant="secondary" onClick={() => setCatatan({ spkId: r.spk.id, terminId: r.termin.id })}>Catatan</Btn>}
                   </div></td>

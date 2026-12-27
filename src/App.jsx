@@ -30,6 +30,7 @@ export default function App() {
   const [page, setPage] = useState('dashboard');
   const [spkData, setSpkData] = useState([]);
   const [hasTampered, setHasTampered] = useState(false);
+  const [menuBuka, setMenuBuka] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // ── Load session on mount ──────────────────────────────────────────────────
@@ -95,6 +96,8 @@ export default function App() {
 
   const jumlahMendesak = allowedPages.includes('kejar') ? daftarKejar(spkData).filter(r => r.mendesak).length : 0;
 
+  const lencana = jumlahMendesak > 0 && <span aria-hidden="true" className="ml-1.5 text-xs font-semibold bg-red-600 text-white rounded-full px-1.5 py-0.5">{jumlahMendesak}</span>;
+
   const ROLE_BADGE = {
     'Admin': 'bg-purple-100 text-purple-800',
     'Sales': 'bg-blue-100 text-blue-800',
@@ -105,26 +108,28 @@ export default function App() {
     <div className="min-h-screen bg-gray-50">
       {/* Navbar */}
       <nav className="bg-white border-b border-gray-200 sticky top-0 z-40">
-        <div className="max-w-screen-xl mx-auto px-4 flex items-center justify-between h-14">
-          <div className="flex items-center gap-6">
-            <span className="font-bold text-blue-700 text-base tracking-tight">SPKProgress</span>
-            <div className="flex items-center gap-1">
-              {allowedNav.map(n => (
-                <button
-                  key={n.id}
-                  onClick={() => setPage(n.id)}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${safePage === n.id ? 'bg-blue-50 text-blue-700' : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'}`}
-                >
-                  {n.label}
-                  {n.id === 'kejar' && jumlahMendesak > 0 && <span aria-hidden="true" className="ml-1.5 text-xs font-semibold bg-red-600 text-white rounded-full px-1.5 py-0.5">{jumlahMendesak}</span>}
-                </button>
-              ))}
+        <div className="max-w-screen-xl mx-auto px-4 flex items-center justify-between gap-3 min-h-[56px] flex-wrap lg:flex-nowrap">
+          <span className="font-bold text-blue-700 text-base tracking-tight lg:mr-3">SPKProgress</span>
+          <button onClick={() => setMenuBuka(!menuBuka)} aria-expanded={menuBuka} aria-controls="menu-utama" className="lg:hidden min-h-[40px] px-3 rounded-lg text-sm font-medium text-gray-700 bg-gray-100">
+            {menuBuka ? 'Tutup menu' : 'Menu'}{!menuBuka && lencana}
+          </button>
+          <div id="menu-utama" className={`${menuBuka ? 'flex' : 'hidden'} lg:flex flex-col lg:flex-row lg:items-center gap-1 w-full lg:w-auto lg:flex-1 min-w-0 pb-3 lg:pb-0`}>
+            {allowedNav.map(n => (
+              <button
+                key={n.id}
+                onClick={() => { setPage(n.id); setMenuBuka(false); }}
+                aria-current={safePage === n.id ? 'page' : undefined}
+                className={`px-3 lg:px-2 xl:px-3 py-2.5 lg:py-1.5 rounded-lg text-sm font-medium text-left whitespace-nowrap transition-colors ${safePage === n.id ? 'bg-blue-50 text-blue-700' : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'}`}
+              >
+                {n.label}
+                {n.id === 'kejar' && lencana}
+              </button>
+            ))}
+            <div className="flex items-center gap-3 px-3 pt-3 lg:p-0 border-t lg:border-0 mt-1 lg:mt-0 lg:ml-auto min-w-0">
+              <span title={user.name} className="text-sm text-gray-700 font-medium truncate min-w-0 lg:hidden xl:inline xl:max-w-[180px]">{user.name}</span>
+              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${ROLE_BADGE[user.role]}`}>{user.role}</span>
+              <button onClick={() => { setMenuBuka(false); handleLogout(); }} className="text-xs text-gray-500 hover:text-red-600 ml-auto lg:ml-1 shrink-0 min-h-[40px] lg:min-h-0 px-2 lg:px-0">Keluar</button>
             </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-gray-700 font-medium">{user.name}</span>
-            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${ROLE_BADGE[user.role]}`}>{user.role}</span>
-            <button onClick={handleLogout} className="text-xs text-gray-400 hover:text-red-500 ml-1">Keluar</button>
           </div>
         </div>
       </nav>
@@ -137,7 +142,7 @@ export default function App() {
       )}
 
       {/* Page content */}
-      <main className="max-w-screen-xl mx-auto px-4 py-6">
+      <main className="max-w-screen-xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
         {adaDataRusak(Object.values(LS)) && (
           <div role="alert" className="mb-4 bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-800">Sebagian data tersimpan rusak dan tidak bisa dibaca. Salinan aslinya disimpan di browser ini. Jangan hapus data browser dan hubungi Admin.</div>
         )}
