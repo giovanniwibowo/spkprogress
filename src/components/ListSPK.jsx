@@ -6,8 +6,9 @@ import { Btn, Badge } from './UI';
 import ModalSPK from './ModalSPK';
 import ModalDetail from './ModalDetail';
 import UploadInvoice from './UploadInvoice';
+import { adaContoh, hapusDataContoh, muatDataContoh } from '../dataContoh';
 
-export default function ListSPK({ spkData, user, onSave }) {
+export default function ListSPK({ spkData, user, onSave, onMuatUlang }) {
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [showModalSPK, setShowModalSPK] = useState(false);
@@ -96,6 +97,22 @@ export default function ListSPK({ spkData, user, onSave }) {
     alert(`Import berhasil: ${newSPKs.length} SPK ditambahkan.`);
   };
 
+  const punyaContoh = adaContoh(spkData);
+  const ubahContoh = () => {
+    if (punyaContoh) {
+      const asli = spkData.filter(s => s.contoh === true).length;
+      const diubah = spkData.filter(s => s.contoh && s.contoh !== true);
+      if (!window.confirm(`Hapus ${asli} SPK contoh beserta invoice, tarif fee, dan batas faktur contoh yang belum kamu ubah? Data buatanmu sendiri tetap ada.`)) return;
+      const termasukDiubah = diubah.length > 0 && window.confirm(`${diubah.length} SPK contoh sudah pernah kamu ubah: ${diubah.map(s => s.nomorSPK || s.namaClient).join(', ')}.\n\nOK: hapus juga. Batal: simpan sebagai data milikmu.`);
+      hapusDataContoh(spkData, { termasukDiubah });
+    } else {
+      if (spkData.length > 0 && !window.confirm('Tambahkan data contoh ke data yang sudah ada? Angka di Dashboard akan tercampur, dan tarif fee contoh untuk Andi Wijaya dan Rina Kusuma juga berlaku untuk SPK milikmu dengan nama sales itu.')) return;
+      try { muatDataContoh(spkData); } catch { window.alert('Data contoh gagal dimuat karena penyimpanan browser penuh.'); return; }
+    }
+    addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId, actionType: punyaContoh ? 'DELETE' : 'CREATE', kategori: 'SPK', aksi: punyaContoh ? 'Menghapus data contoh' : 'Memuat data contoh', referensiLabel: 'Data contoh' });
+    onMuatUlang();
+  };
+
   // [SEC-FIX] Role-based button visibility (not just disabled — completely hidden)
   const canCreateSPK = [ROLES.ADMIN, ROLES.SALES].includes(user.role);
   const canDeleteDraft = user.role === ROLES.ADMIN;
@@ -125,6 +142,13 @@ export default function ListSPK({ spkData, user, onSave }) {
           {canCreateSPK && <Btn size="sm" onClick={() => setShowModalSPK(true)}>+ Tambah SPK</Btn>}
         </div>
       </div>
+
+      {(punyaContoh || user.role === ROLES.ADMIN) && (
+        <div className="flex items-center justify-between gap-3 flex-wrap bg-blue-50 border border-blue-200 rounded-xl px-4 py-2 text-sm text-blue-900">
+          <span>{punyaContoh ? 'Berisi data contoh. Nama klien, talent, dan nomornya fiktif.' : 'Tidak ada data contoh.'}</span>
+          {user.role === ROLES.ADMIN && <Btn size="sm" variant="secondary" onClick={ubahContoh}>{punyaContoh ? 'Hapus Data Contoh' : 'Muat Data Contoh'}</Btn>}
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex gap-3 flex-wrap">

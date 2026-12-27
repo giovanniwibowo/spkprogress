@@ -10,6 +10,7 @@ import FeeSaya from './components/FeeSaya';
 import DaftarKejar from './components/DaftarKejar';
 import { daftarKejar } from './termin';
 import { adaDataRusak } from './storage';
+import { isiDataContohAwal, tandaiContohDiubah } from './dataContoh';
 import { getCurrentUser, logout, loadSPKWithIntegrityCheck, saveSPK, seedUsers } from './utils';
 import { LS, ROLES } from './constants';
 import { TamperWarning } from './components/UI';
@@ -36,6 +37,7 @@ export default function App() {
   // ── Load session on mount ──────────────────────────────────────────────────
   useEffect(() => {
     seedUsers();
+    isiDataContohAwal();
     const u = getCurrentUser();
     if (u) {
       setUser(u);
@@ -82,7 +84,7 @@ export default function App() {
   };
 
   const handleSaveSPK = (data) => {
-    saveSPK(data);
+    saveSPK(tandaiContohDiubah(data, spkData));
     loadData();
   };
 
@@ -147,7 +149,7 @@ export default function App() {
           <div role="alert" className="mb-4 bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-800">Sebagian data tersimpan rusak dan tidak bisa dibaca. Salinan aslinya disimpan di browser ini. Jangan hapus data browser dan hubungi Admin.</div>
         )}
         {safePage === 'dashboard' && <Dashboard spkData={spkData} user={user} onNavigate={setPage} />}
-        {safePage === 'spk' && <ListSPK spkData={spkData} user={user} onSave={handleSaveSPK} />}
+        {safePage === 'spk' && <ListSPK spkData={spkData} user={user} onSave={handleSaveSPK} onMuatUlang={loadData} />}
         {safePage === 'kejar' && <DaftarKejar spkData={spkData} user={user} onSave={handleSaveSPK} />}
         {safePage === 'aging' && <AgingPiutang spkData={spkData} user={user} />}
         {safePage === 'feeae' && user.role === ROLES.ADMIN && <MasterFeeAE spkData={spkData} user={user} onSave={handleSaveSPK} />}

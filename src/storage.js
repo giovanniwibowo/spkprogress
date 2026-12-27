@@ -32,3 +32,4 @@ export const bacaDaftar = (kunci, bawaan = [], sah = () => true) => {
   return baik || bawaan;
 };
 export const adaDataRusak = (daftarKunci) => daftarKunci.some(k => data().getItem(k + AKHIRAN_RUSAK) !== null);
+export const adaData = (kunci) => data().getItem(kunci) !== null;

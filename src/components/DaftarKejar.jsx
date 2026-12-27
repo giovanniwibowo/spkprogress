@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { LOG_KATEGORI, ROLES, SPK_STATUS } from '../constants';
 import { addActivityLog, addChecksum, formatRp, newId, sanitizeString } from '../utils';
 import { TINDAKAN, daftarKejar } from '../termin';
-import { loadBatasFaktur, normalKlien, saveBatasFaktur } from '../batasFaktur';
+import { klienTanpaBatas, loadBatasFaktur, normalKlien, saveBatasFaktur } from '../batasFaktur';
 import { Alert, Badge, Btn, Input, Modal, Select } from './UI';
 import ModalDetail from './ModalDetail';
 import { TerminModal } from './TerminTab';
@@ -13,14 +13,14 @@ const WARNA = {
 };
 const teksWaktu = (r) => (r.telat > 0 ? `Lewat ${r.telat} hari` : r.telat === 0 ? 'Hari ini' : `${-r.telat} hari lagi`);
 
-function BatasModal({ user, onClose }) {
-  const [list, setList] = useState(loadBatasFaktur());
+function BatasModal({ user, belumDiatur, onClose }) {
+  const [list, setList] = useState([...loadBatasFaktur(), ...belumDiatur.map(namaClient => ({ id: newId('bf'), namaClient, tanggal: '' }))]);
   const [error, setError] = useState('');
   const ubah = (i, k, v) => { setError(''); setList(list.map((b, idx) => idx === i ? { ...b, [k]: v } : b)); };
   const simpan = () => {
-    const bersih = list.map(b => ({ ...b, namaClient: sanitizeString(b.namaClient), tanggal: Number(b.tanggal) }));
+    const bersih = list.map(b => ({ ...b, namaClient: sanitizeString(b.namaClient), tanggal: String(b.tanggal).trim() === '' ? NaN : Number(b.tanggal) }));
     if (bersih.some(b => !normalKlien(b.namaClient))) { setError('Isi nama klien di setiap baris'); return; }
-    if (bersih.some(b => !Number.isInteger(b.tanggal) || b.tanggal < 1 || b.tanggal > 28)) { setError('Tanggal batas harus angka 1 sampai 28'); return; }
+    if (bersih.some(b => !Number.isInteger(b.tanggal) || b.tanggal < 0 || b.tanggal > 28)) { setError('Tanggal batas harus angka 1 sampai 28, atau 0 untuk tanpa batas'); return; }
     if (new Set(bersih.map(b => normalKlien(b.namaClient))).size !== bersih.length) { setError('Ada nama klien yang sama'); return; }
     const teks = (l) => l.map(b => `${b.namaClient}: tgl ${b.tanggal}`).join(', ');
     addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId, actionType: 'UPDATE', kategori: LOG_KATEGORI.FAKTUR, aksi: 'Mengubah batas faktur per klien', oldValue: teks(loadBatasFaktur()), newValue: teks(bersih), referensiLabel: 'Batas faktur' });
@@ -30,7 +30,7 @@ function BatasModal({ user, onClose }) {
   return (
     <Modal title="Batas Faktur per Klien" onClose={onClose} size="md">
       <div className="space-y-3">
-        <p className="text-sm text-gray-600">Faktur berlaku sampai tanggal ini di bulan berikutnya. Klien yang tidak ada di daftar tidak punya batas.</p>
+        <p className="text-sm text-gray-600">Faktur berlaku sampai tanggal ini di bulan berikutnya. Isi 0 bila klien memang tanpa batas. Klien yang tidak ada di daftar dianggap tanpa batas.</p>
         {list.map((b, i) => (
           <div key={b.id} className="flex items-end gap-2">
             <Input label={`Klien ${i + 1}`} value={b.namaClient} onChange={e => ubah(i, 'namaClient', e.target.value)} className="flex-1 min-w-0" />
@@ -58,6 +58,7 @@ export default function DaftarKejar({ spkData, user, onSave }) {
   const [batas, setBatas] = useState(false);
 
   const semua = daftarKejar(spkData);
+  const tanpaBatas = klienTanpaBatas(spkData);
   const daftarPIC = [...new Set(semua.map(r => r.termin?.picInternal).filter(Boolean))].sort();
   const rows = semua.filter(r => (!tindakan || r.tindakan === tindakan) && (!mendesak || r.mendesak) &&
     (!pic || (pic === '-' ? !r.termin?.picInternal : r.termin?.picInternal === pic)));
@@ -76,6 +77,8 @@ export default function DaftarKejar({ spkData, user, onSave }) {
         </div>
         {user.role === ROLES.ADMIN && <Btn size="sm" variant="secondary" onClick={() => setBatas(true)}>Atur Batas Faktur</Btn>}
       </div>
+
+      {tanpaBatas.length > 0 && <Alert type="warning">Batas faktur belum diatur untuk {tanpaBatas.join(', ')}, jadi faktur yang lewat batas tidak akan diperingatkan. {user.role === ROLES.ADMIN ? 'Buka Atur Batas Faktur untuk mengisinya.' : 'Minta Admin mengisinya.'}</Alert>}
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         {Object.entries(TINDAKAN).map(([k, label]) => {
@@ -126,7 +129,7 @@ export default function DaftarKejar({ spkData, user, onSave }) {
 
       {spkBuka && <ModalDetail spk={spkBuka} spkData={spkData} user={user} tabAwal={buka.tab} onSave={simpan} onClose={() => setBuka(null)} />}
       {spkCatatan && <TerminModal termin={spkCatatan.termins.find(t => t.id === catatan.terminId)} spk={spkCatatan} spkData={spkData} user={user} onSave={simpan} onClose={() => setCatatan(null)} />}
-      {batas && <BatasModal user={user} onClose={() => setBatas(false)} />}
+      {batas && <BatasModal user={user} belumDiatur={tanpaBatas} onClose={() => setBatas(false)} />}
     </div>
   );
 }

@@ -4,9 +4,9 @@ import { bacaPersen, bagiRata, buatTermin, daftarKejar, pecahBulan, rapikanPemba
 import { cariBatas, saveBatasFaktur } from './batasFaktur';
 import { getFakturStatus, loadSPKWithIntegrityCheck } from './utils';
 
-const spk = (o = {}) => ({ id: 's1', namaClient: 'PT. Bank Rakyat Indonesia (Persero) Tbk', jenisClient: 'BUMN', status: 'Aktif', nominalSPK: 100000000, jenisTagihan: 'Bulanan', periodeStart: '2026-01-01', periodeEnd: '2026-03-31', invoices: [], ...o });
+const spk = (o = {}) => ({ id: 's1', namaClient: 'PT. Samudra Arta (Persero) Tbk', jenisClient: 'BUMN', status: 'Aktif', nominalSPK: 100000000, jenisTagihan: 'Bulanan', periodeStart: '2026-01-01', periodeEnd: '2026-03-31', invoices: [], ...o });
 const H = '2026-06-15';
-beforeEach(() => localStorage.clear());
+beforeEach(() => { localStorage.clear(); saveBatasFaktur([{ id: 0, namaClient: 'Samudra Arta', tanggal: 10 }]); });
 
 test('periode dipecah per bulan, termasuk akhir bulan dan sisa hari', () => {
   expect(pecahBulan('2026-01-01', '2026-03-31')).toEqual([{ mulai: '2026-01-01', akhir: '2026-01-31' }, { mulai: '2026-02-01', akhir: '2026-02-28' }, { mulai: '2026-03-01', akhir: '2026-03-31' }]);
@@ -51,14 +51,14 @@ test('status termin mengikuti BAST dan invoice', () => {
   expect([st(''), st('2026-06-16'), st(H), st('2026-06-14')]).toEqual(['belum_bast', 'terjadwal', 'siap', 'terlambat']);
 });
 test('batas faktur hanya untuk klien yang terdaftar', () => {
-  expect(cariBatas('PT Bank Rakyat Indonesia')).toBe(10);
-  expect(cariBatas('bri')).toBe(10);
+  expect(cariBatas('PT Samudra Arta')).toBe(10);
+  expect(cariBatas('samudra  arta')).toBe(10);
   expect(cariBatas('PT Lain')).toBeNull();
-  expect(getFakturStatus('2026-05-20', 'BRI', '2026-06-10')).toMatchObject({ sisa: 0, status: 'Jatuh Tempo', tanggalExpired: '2026-06-10' });
-  expect(getFakturStatus('2026-12-20', 'BRI', '2027-01-11').status).toBe('Expired');
+  expect(getFakturStatus('2026-05-20', 'Samudra Arta', '2026-06-10')).toMatchObject({ sisa: 0, status: 'Jatuh Tempo', tanggalExpired: '2026-06-10' });
+  expect(getFakturStatus('2026-12-20', 'Samudra Arta', '2027-01-11').status).toBe('Expired');
   expect(getFakturStatus('2020-01-01', 'PT Lain', H)).toBeNull();
   saveBatasFaktur([{ id: 1, namaClient: 'PT Lain', tanggal: 15 }]);
-  expect([cariBatas('Lain'), cariBatas('BRI')]).toEqual([15, null]);
+  expect([cariBatas('Lain'), cariBatas('Samudra Arta')]).toEqual([15, null]);
 });
 test('daftar kejar memilih tindakan yang benar', () => {
   const inv = (id, o) => ({ id, nomorInvoice: id, termin: 1, dpp: 1000000, top: 30, status: 'Faktur Terkirim', ...o });
@@ -99,7 +99,7 @@ test('data rusak: tidak error, isi asli disalin', () => {
     expect(localStorage.getItem('k_rusak')).toBe(v);
   });
   localStorage.setItem('spk_fee_ae', '[{}, {"namaSales":"A","tiers":[null]}]');
-  ['01/12/2026', 'x', '2026-99-99'].forEach(t => expect(getFakturStatus(t, 'BRI', H)).toBeNull());
+  ['01/12/2026', 'x', '2026-99-99'].forEach(t => expect(getFakturStatus(t, 'Samudra Arta', H)).toBeNull());
   localStorage.setItem('spk_data', JSON.stringify([{ id: 'a', invoices: [null], termins: [null, { id: 't' }], talents: {} }]));
   expect(loadSPKWithIntegrityCheck()[0]).toMatchObject({ invoices: [], termins: [{ id: 't' }], talents: [], _tampered: true });
   expect(loadFeeRules()).toEqual([]);
