@@ -124,7 +124,7 @@ function FakturModal({ invoice, spk, user, isPengganti = false, onSave, onClose 
 
   const handleSave = () => {
     if (!validate()) return;
-    const newFaktur = { nomorFaktur: sanitizeString(nomor), nominalFaktur: parseNominal(invoice.dpp) + parseNominal(invoice.vat), tanggalFaktur: tanggal, alasanPenggantian: sanitizeString(alasan) };
+    const newFaktur = { nomorFaktur: sanitizeString(nomor), nominalFaktur: invoice.total, tanggalFaktur: tanggal, alasanPenggantian: sanitizeString(alasan) };
     let updated = { ...invoice };
 
     if (isPengganti) {
