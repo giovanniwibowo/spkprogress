@@ -2,18 +2,19 @@ import React, { useState } from 'react';
 import { Modal, Btn, Badge, Alert, Input } from './UI';
 import { INVOICE_STATUS, INVOICE_STATUS_COLOR, FAKTUR_STATUS_COLOR, ROLES } from '../constants';
 import RupiahInput from './RupiahInput';
+import TerminTab from './TerminTab';
 import { formatRp, kasDiharapkan, normalisasi, tanggalLokal, parseNominal, calcInvoice, diffDays, getAgingBucket, getAgingColor, getFakturStatus, addActivityLog, newId, sanitizeString } from '../utils';
 import { FEE_STATUS, hitungFee, kunciFee, labelNilai, loadFeeRules, statusFee } from '../feeAE';
 
 // ── Invoice Modal ──────────────────────────────────────────────────────────────
-function InvoiceModal({ invoice, spk, spkData, user, onSave, onClose }) {
+function InvoiceModal({ invoice, termin, spk, spkData, user, onSave, onClose }) {
   const isEdit = !!invoice;
   const canEdit = !isEdit || invoice.status === INVOICE_STATUS.TERKIRIM ||
     (invoice.status === INVOICE_STATUS.FAKTUR_TERKIRIM && user.role === ROLES.ADMIN);
 
   const [form, setForm] = useState(isEdit ? { ...invoice } : {
-    id: newId('inv'), nomorInvoice: '', termin: (spk.invoices || []).length + 1, top: 30,
-    dpp: '', deliveryDate: '', nomorResi: '', status: INVOICE_STATUS.TERKIRIM,
+    id: newId('inv'), nomorInvoice: termin?.nomorInvoice || '', termin: termin?.ke || (spk.invoices || []).length + 1, top: 30,
+    terminId: termin?.id || null, dpp: termin?.dpp || '', deliveryDate: '', nomorResi: '', status: INVOICE_STATUS.TERKIRIM,
     faktur: null, fakturHistoris: [], payment: null, feeAEStatus: FEE_STATUS.ESTIMASI,
   });
   const [alasan, setAlasan] = useState('');
@@ -28,13 +29,15 @@ function InvoiceModal({ invoice, spk, spkData, user, onSave, onClose }) {
   const validate = () => {
     const e = {};
     if (!form.nomorInvoice.trim()) e.nomorInvoice = 'Wajib diisi';
-    else if (spkData.some(s => (s.invoices || []).some(i => i.id !== form.id && normalisasi(i.nomorInvoice) === normalisasi(form.nomorInvoice)))) e.nomorInvoice = 'Nomor invoice sudah dipakai';
+    else if (spkData.some(s => (s.invoices || []).some(i => i.id !== form.id && normalisasi(i.nomorInvoice) === normalisasi(form.nomorInvoice)) ||
+      (s.termins || []).some(t => t.id !== form.terminId && !t.invoiceId && normalisasi(t.nomorInvoice) === normalisasi(form.nomorInvoice)))) e.nomorInvoice = 'Nomor invoice sudah dipakai';
     if (isEdit && alasan.trim().length < 10) e.alasan = 'Isi alasan minimal 10 karakter';
     if (!form.dpp || parseNominal(form.dpp) <= 0) e.dpp = 'Nominal DPP harus lebih dari 0'; // [SEC-FIX] reject 0/negative
     if (!form.deliveryDate) e.deliveryDate = 'Wajib diisi';
     else if (form.deliveryDate > tanggalLokal()) e.deliveryDate = 'Tidak boleh di masa depan';
     if (!/^\d+$/.test(String(form.termin)) || Number(form.termin) < 1) e.termin = 'Isi angka mulai dari 1';
     if (!/^\d+$/.test(String(form.top))) e.top = 'Isi jumlah hari';
+    else if (Number(form.top) > 365) e.top = 'Maksimal 365 hari';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -65,15 +68,16 @@ function InvoiceModal({ invoice, spk, spkData, user, onSave, onClose }) {
         {/* [SEC-FIX] Invoice can only be created for Aktif SPK */}
         <div className="grid grid-cols-2 gap-3">
           <Input label="Nomor Invoice" value={form.nomorInvoice} onChange={e => set('nomorInvoice', e.target.value)} required error={errors.nomorInvoice} disabled={!canEdit} />
-          <Input label="Termin ke-" value={form.termin} onChange={e => set('termin', e.target.value)} type="number" error={errors.termin} disabled={!canEdit} />
+          <Input label="Termin ke-" value={form.termin} onChange={e => set('termin', e.target.value)} type="number" error={errors.termin} disabled={!canEdit || Boolean(form.terminId)} />
           <Input label="TOP (hari)" value={form.top} onChange={e => set('top', e.target.value)} type="number" error={errors.top} disabled={!canEdit} />
           <Input label="Delivery Date" value={form.deliveryDate} onChange={e => set('deliveryDate', e.target.value)} type="date" required error={errors.deliveryDate} disabled={!canEdit} />
           <div className="col-span-2">
-            <RupiahInput label="Nominal DPP (IDR)" value={form.dpp} onChange={v => set('dpp', v)} required error={errors.dpp} disabled={!canEdit} />
+            <RupiahInput label="Nominal DPP (IDR)" value={form.dpp} onChange={v => set('dpp', v)} required error={errors.dpp} disabled={!canEdit || (!isEdit && Boolean(termin))} />
           </div>
           <Input label="Nomor Resi" value={form.nomorResi || ''} onChange={e => set('nomorResi', e.target.value)} />
         </div>
         {lebih > 0 && <Alert type="warning">Total DPP semua invoice melebihi nominal SPK sebesar {formatRp(lebih)}. Cek lagi sebelum disimpan.</Alert>}
+        {termin && termin.tanggalBAST > tanggalLokal() && <Alert type="warning">Tanggal BAST termin ini masih {termin.tanggalBAST}. Pastikan invoice memang dikirim lebih awal.</Alert>}
         {invoice?.faktur && <Alert type="warning">Faktur pajak sudah tercatat. Kalau DPP berubah, faktur pajaknya juga perlu dibetulkan.</Alert>}
         {isEdit && <Input label="Alasan Perubahan" value={alasan} onChange={e => setAlasan(e.target.value)} placeholder="Minimal 10 karakter" required error={errors.alasan} />}
         {/* Auto-calculated */}
@@ -122,7 +126,7 @@ function FakturModal({ invoice, spk, user, isPengganti = false, onSave, onClose 
 
     if (isPengganti) {
       const oldFaktur = { ...invoice.faktur };
-      const fStatus = getFakturStatus(oldFaktur.tanggalFaktur);
+      const fStatus = getFakturStatus(oldFaktur.tanggalFaktur, spk.namaClient);
       const historisEntry = { ...oldFaktur, tanggalExpired: fStatus?.tanggalExpired || '', alasanPenggantian: sanitizeString(alasan), tanggalDigantikan: new Date().toISOString(), digantikanOleh: sanitizeString(nomor) };
       updated = { ...invoice, faktur: newFaktur, fakturHistoris: [...(invoice.fakturHistoris || []), historisEntry], status: INVOICE_STATUS.FAKTUR_TERKIRIM };
       addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId,
@@ -151,7 +155,7 @@ function FakturModal({ invoice, spk, user, isPengganti = false, onSave, onClose 
             <textarea value={alasan} onChange={e => setAlasan(e.target.value)} rows={2} className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
           </div>
         )}
-        {tanggal && (() => { const fs = getFakturStatus(tanggal); return fs ? <div className={`text-xs px-2 py-1 rounded ${FAKTUR_STATUS_COLOR[fs.status]}`}>Masa berlaku: {fs.tanggalExpired} | Status: {fs.status} | Sisa: {fs.sisa} hari</div> : null; })()}
+        {tanggal && (() => { const fs = getFakturStatus(tanggal, spk.namaClient); return fs ? <div className={`text-xs px-2 py-1 rounded ${FAKTUR_STATUS_COLOR[fs.status]}`}>Masa berlaku: {fs.tanggalExpired} | Status: {fs.status} | Sisa: {fs.sisa} hari</div> : null; })()}
       </div>
       <div className="flex justify-end gap-2 pt-4 border-t mt-4">
         <Btn variant="secondary" onClick={onClose}>Batal</Btn>
@@ -206,8 +210,9 @@ function PaymentModal({ invoice, spk, spkData, user, onSave, onClose }) {
 }
 
 // ── Main ModalDetail ───────────────────────────────────────────────────────────
-export default function ModalDetail({ spk, spkData = [], user, onSave, onClose }) {
-  const [activeTab, setActiveTab] = useState('info');
+export default function ModalDetail({ spk, spkData = [], user, tabAwal = 'info', onSave, onClose }) {
+  const [activeTab, setActiveTab] = useState(tabAwal);
+  const [kirimTermin, setKirimTermin] = useState(null);
   const [showInvModal, setShowInvModal] = useState(false);
   const [editInv, setEditInv] = useState(null);
   const [showFakturModal, setShowFakturModal] = useState(null); // { invoice, isPengganti }
@@ -218,18 +223,22 @@ export default function ModalDetail({ spk, spkData = [], user, onSave, onClose }
 
   const updateInvoice = (updated) => {
     const invs = (spk.invoices || []).map(i => i.id === updated.id ? updated : i);
-    onSave({ ...spk, invoices: invs });
+    // Koreksi DPP invoice ikut memperbarui nilai terminnya
+    const termins = spk.termins && spk.termins.map(t => t.invoiceId === updated.id ? { ...t, dpp: updated.dpp, nomorInvoice: updated.nomorInvoice } : t);
+    onSave({ ...spk, invoices: invs, ...(termins ? { termins } : {}) });
     setShowInvModal(false); setEditInv(null); setShowFakturModal(null); setShowPayModal(null);
   };
 
   const addNewInvoice = (inv) => {
     const invs = [...(spk.invoices || []), inv];
-    onSave({ ...spk, invoices: invs });
-    setShowInvModal(false);
+    const termins = spk.termins && spk.termins.map(t => t.id === inv.terminId ? { ...t, invoiceId: inv.id, nomorInvoice: inv.nomorInvoice } : t);
+    onSave({ ...spk, invoices: invs, ...(termins ? { termins } : {}) });
+    setShowInvModal(false); setKirimTermin(null);
   };
 
   const TABS = [
     { id: 'info', label: 'Info SPK' },
+    { id: 'termin', label: `Termin (${(spk.termins || []).length})` },
     { id: 'invoice', label: `Invoice (${(spk.invoices || []).length})` },
   ];
 
@@ -264,6 +273,8 @@ export default function ModalDetail({ spk, spkData = [], user, onSave, onClose }
           </div>
         )}
 
+        {activeTab === 'termin' && <TerminTab spk={spk} spkData={spkData} user={user} onSave={onSave} onKirim={(t) => { setKirimTermin(t); setShowInvModal(true); }} />}
+
         {/* Invoice Tab */}
         {activeTab === 'invoice' && (
           <div className="space-y-4">
@@ -272,7 +283,10 @@ export default function ModalDetail({ spk, spkData = [], user, onSave, onClose }
               <Alert type="warning">Invoice hanya dapat dibuat jika status SPK adalah <strong>Aktif</strong>. Status saat ini: <strong>{spk.status}</strong>.</Alert>
             )}
 
-            {canManageInvoice && (
+            {canManageInvoice && spk.status === 'Aktif' && (spk.termins || []).length > 0 && spk.termins.some(t => !t.invoiceId) && (
+              <Alert type="info">Invoice baru dibuat dari tab Termin, setelah tanggal BAST diisi.</Alert>
+            )}
+            {canManageInvoice && (spk.termins || []).length === 0 && (
               <div className="flex justify-end">
                 <Btn size="sm" onClick={() => setShowInvModal(true)} disabled={!canCreateInvoice}>
                   + Tambah Invoice
@@ -286,7 +300,7 @@ export default function ModalDetail({ spk, spkData = [], user, onSave, onClose }
 
             {(spk.invoices || []).map(inv => {
               const aging = diffDays(inv.deliveryDate);
-              const fakturInfo = inv.faktur ? getFakturStatus(inv.faktur.tanggalFaktur) : null;
+              const fakturInfo = inv.faktur ? getFakturStatus(inv.faktur.tanggalFaktur, spk.namaClient) : null;
               const isExpired = fakturInfo?.status === 'Expired';
 
               return (
@@ -378,11 +392,12 @@ export default function ModalDetail({ spk, spkData = [], user, onSave, onClose }
       {showInvModal && (
         <InvoiceModal
           invoice={editInv}
+          termin={kirimTermin}
           spk={spk}
           spkData={spkData}
           user={user}
           onSave={editInv ? updateInvoice : addNewInvoice}
-          onClose={() => { setShowInvModal(false); setEditInv(null); }}
+          onClose={() => { setShowInvModal(false); setEditInv(null); setKirimTermin(null); }}
         />
       )}
 

@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { SPK_STATUS, SPK_STATUS_COLOR, ROLES } from '../constants';
 import { formatRp, parseNominal, addActivityLog, exportSPKToExcel, downloadTemplateSPK, parseImportFile, newId, normalisasi, sanitizeString, addChecksum } from '../utils';
+import { selaraskanTermin } from '../termin';
 import { Btn, Badge } from './UI';
 import ModalSPK from './ModalSPK';
 import ModalDetail from './ModalDetail';
@@ -28,16 +29,20 @@ export default function ListSPK({ spkData, user, onSave }) {
     return true;
   });
 
-  const handleSaveSPK = (spkObj, isEdit, alasan) => {
+  const handleSaveSPK = (hasil, isEdit, alasan) => {
     const current = [...spkData];
+    const lama = isEdit ? spkData.find(s => s.id === hasil.id) : null;
+    const spkObj = selaraskanTermin(hasil, lama);
+    const nilaiTermin = (o) => (o?.termins || []).map(t => `${t.ke}: ${t.dpp}`).join(', ');
     if (isEdit) {
       const idx = current.findIndex(s => s.id === spkObj.id);
       const old = current[idx];
       // Catat hanya field yang berubah, dengan nilai lama dan baru
-      const beda = Object.keys(spkObj).filter(k => !k.startsWith('_') && k !== 'invoices' && JSON.stringify(old[k] ?? '') !== JSON.stringify(spkObj[k] ?? ''));
+      const beda = Object.keys(spkObj).filter(k => !k.startsWith('_') && !['invoices', 'termins', 'perluCekTermin'].includes(k) && JSON.stringify(old[k] ?? '') !== JSON.stringify(spkObj[k] ?? ''));
       const ambil = (o) => Object.fromEntries(beda.map(k => [k, o[k] ?? '']));
       current[idx] = addChecksum(spkObj);
       addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId, actionType: 'UPDATE', kategori: 'SPK', aksi: `Mengubah SPK ${spkObj.namaClient}. Alasan: ${alasan}`, oldValue: ambil(old), newValue: ambil(spkObj), referensiId: spkObj.id, referensiLabel: `${spkObj.namaClient} — ${spkObj.nomorSPK || 'Pre-SPK'}` });
+      if (nilaiTermin(lama) !== nilaiTermin(spkObj)) addActivityLog({ userId: user.id, userName: user.name, userRole: user.role, sessionId: user.sessionId, actionType: 'UPDATE', kategori: 'Termin', aksi: 'Jadwal termin disesuaikan dengan perubahan SPK', oldValue: nilaiTermin(lama), newValue: nilaiTermin(spkObj), referensiId: spkObj.id, referensiLabel: `${spkObj.namaClient} — ${spkObj.nomorSPK || 'Pre-SPK'}` });
     } else {
       const newSPK = addChecksum({ ...spkObj, id: newId('spk'), invoices: [], billingPlan: [], createdAt: new Date().toISOString() });
       current.push(newSPK);

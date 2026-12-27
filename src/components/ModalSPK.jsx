@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Modal, Input, Select, Btn, Alert } from './UI';
 import { SPK_STATUS, ROLES } from '../constants';
-import { loadUsers, normalisasi, sanitizeString, parseNominal } from '../utils';
+import { formatRp, loadUsers, normalisasi, sanitizeString, parseNominal } from '../utils';
+import { belumDitagih, belumTerbagi } from '../termin';
 import RupiahInput from './RupiahInput';
 
 const EMPTY = { namaClient: '', jenisClient: 'Swasta', namaPIC: '', groupClient: '', alamatClient: '', namaSales: '', talents: [{ id: 't1', nama: '', onboard: '', offboard: '' }], nomorSPK: '', judulSPK: '', tanggalTerbit: '', tanggalDiterima: '', periodeStart: '', periodeEnd: '', nominalSPK: '', jenisTagihan: '', rekeningPembayaran: '', deskripsi: '', status: SPK_STATUS.DRAFT };
@@ -61,6 +62,9 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
     if (form.nomorSPK && spkData.some(s => s.id !== spk?.id && normalisasi(s.nomorSPK) === normalisasi(form.nomorSPK))) e.nomorSPK = 'Nomor SPK sudah dipakai';
     if (isEdit && (form._alasanEdit || '').length < 10) e.alasan = 'Isi alasan minimal 10 karakter';
 
+    const sisaTermin = isEdit ? belumDitagih(spk).length : 0;
+    if (form.status === SPK_STATUS.SELESAI && spk?.status !== SPK_STATUS.SELESAI && sisaTermin > 0) e.status = `Masih ada ${sisaTermin} termin yang belum ditagih`;
+
     // [SEC-FIX] Nominal must be positive
     if (form.nominalSPK && parseNominal(form.nominalSPK) <= 0) e.nominalSPK = 'Nominal harus lebih dari 0';
 
@@ -80,6 +84,8 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
     bersih.talents = form.talents.map(t => ({ ...t, nama: sanitizeString(t.nama) })).filter((t, i) => i === 0 || t.nama || t.onboard || t.offboard);
     if (!validate(bersih)) return;
     const { _alasanEdit, ...data } = bersih;
+    const kurang = isEdit && data.status === SPK_STATUS.SELESAI && spk.status !== SPK_STATUS.SELESAI ? belumTerbagi(spk) : 0;
+    if (kurang > 0 && !window.confirm(`Masih ada ${formatRp(kurang)} dari nominal SPK yang belum ditagih. Tetap tandai Selesai?`)) return;
     onSave({ ...data, nominalSPK: data.nominalSPK === '' ? '' : parseNominal(data.nominalSPK) }, isEdit, _alasanEdit);
   };
 
@@ -125,7 +131,7 @@ export default function ModalSPK({ spk, spkData = [], user, onSave, onClose }) {
           <Input label="Group Client" value={form.groupClient} onChange={e => set('groupClient', e.target.value)} disabled={finance} />
           <Input label="Alamat Client" value={form.alamatClient} onChange={e => set('alamatClient', e.target.value)} required={form.status === SPK_STATUS.AKTIF} error={errors.alamatClient} className="col-span-2" />
           <Input label="Nama Sales" daftar={daftarSales} value={form.namaSales} onChange={e => set('namaSales', e.target.value)} required disabled={finance || user.role === ROLES.SALES} error={errors.namaSales} />
-          <Select label="Status SPK" value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))} options={statusOptions()} required />
+          <Select label="Status SPK" value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))} options={statusOptions()} required error={errors.status} />
         </div>
 
         {/* Talents */}

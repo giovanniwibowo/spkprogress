@@ -7,13 +7,17 @@ import UserManagement from './components/UserManagement';
 import ActivityLog from './components/ActivityLog';
 import MasterFeeAE from './components/MasterFeeAE';
 import FeeSaya from './components/FeeSaya';
+import DaftarKejar from './components/DaftarKejar';
+import { daftarKejar } from './termin';
+import { adaDataRusak } from './storage';
 import { getCurrentUser, logout, loadSPKWithIntegrityCheck, saveSPK, seedUsers } from './utils';
-import { ROLES } from './constants';
+import { LS, ROLES } from './constants';
 import { TamperWarning } from './components/UI';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', roles: [ROLES.ADMIN, ROLES.SALES, ROLES.FINANCE] },
   { id: 'spk', label: 'Daftar SPK', roles: [ROLES.ADMIN, ROLES.SALES, ROLES.FINANCE] },
+  { id: 'kejar', label: 'Daftar Kejar', roles: [ROLES.ADMIN, ROLES.FINANCE] },
   { id: 'aging', label: 'Aging Piutang', roles: [ROLES.ADMIN, ROLES.FINANCE] },
   { id: 'feeae', label: 'Fee AE', roles: [ROLES.ADMIN] },
   { id: 'feesaya', label: 'Fee Saya', roles: [ROLES.SALES] },
@@ -89,6 +93,8 @@ export default function App() {
   const allowedPages = allowedNav.map(n => n.id);
   const safePage = allowedPages.includes(page) ? page : allowedPages[0];
 
+  const jumlahMendesak = allowedPages.includes('kejar') ? daftarKejar(spkData).filter(r => r.mendesak).length : 0;
+
   const ROLE_BADGE = {
     'Admin': 'bg-purple-100 text-purple-800',
     'Sales': 'bg-blue-100 text-blue-800',
@@ -110,6 +116,7 @@ export default function App() {
                   className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${safePage === n.id ? 'bg-blue-50 text-blue-700' : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'}`}
                 >
                   {n.label}
+                  {n.id === 'kejar' && jumlahMendesak > 0 && <span aria-hidden="true" className="ml-1.5 text-xs font-semibold bg-red-600 text-white rounded-full px-1.5 py-0.5">{jumlahMendesak}</span>}
                 </button>
               ))}
             </div>
@@ -131,8 +138,12 @@ export default function App() {
 
       {/* Page content */}
       <main className="max-w-screen-xl mx-auto px-4 py-6">
+        {adaDataRusak(Object.values(LS)) && (
+          <div role="alert" className="mb-4 bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-800">Sebagian data tersimpan rusak dan tidak bisa dibaca. Salinan aslinya disimpan di browser ini. Jangan hapus data browser dan hubungi Admin.</div>
+        )}
         {safePage === 'dashboard' && <Dashboard spkData={spkData} user={user} onNavigate={setPage} />}
         {safePage === 'spk' && <ListSPK spkData={spkData} user={user} onSave={handleSaveSPK} />}
+        {safePage === 'kejar' && <DaftarKejar spkData={spkData} user={user} onSave={handleSaveSPK} />}
         {safePage === 'aging' && <AgingPiutang spkData={spkData} user={user} />}
         {safePage === 'feeae' && user.role === ROLES.ADMIN && <MasterFeeAE spkData={spkData} user={user} onSave={handleSaveSPK} />}
         {safePage === 'feesaya' && user.role === ROLES.SALES && <FeeSaya spkData={spkData} user={user} />}

@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
 import { INVOICE_STATUS, LS, SECURITY, DEMO_USERS, DEMO_PASSWORDS } from './constants';
+import { bacaDaftar, bacaData, bacaSesi, hapusSesi, tulisData, tulisSesi } from './storage';
+import { cariBatas } from './batasFaktur';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECURITY UTILS
@@ -114,14 +116,14 @@ export const addChecksum = (obj) => {
 
 export const getLoginAttempts = (email) => {
   try {
-    const all = JSON.parse(localStorage.getItem(LS.LOGIN_ATTEMPTS) || '{}');
+    const all = (bacaData(LS.LOGIN_ATTEMPTS, null) || {});
     return all[email] || { count: 0, lockedUntil: null };
   } catch { return { count: 0, lockedUntil: null }; }
 };
 
 export const recordFailedLogin = (email) => {
   try {
-    const all = JSON.parse(localStorage.getItem(LS.LOGIN_ATTEMPTS) || '{}');
+    const all = (bacaData(LS.LOGIN_ATTEMPTS, null) || {});
     const cur = all[email] || { count: 0, lockedUntil: null };
     const newCount = cur.count + 1;
     all[email] = {
@@ -130,16 +132,16 @@ export const recordFailedLogin = (email) => {
         ? Date.now() + SECURITY.LOCKOUT_MINUTES * 60 * 1000
         : cur.lockedUntil,
     };
-    localStorage.setItem(LS.LOGIN_ATTEMPTS, JSON.stringify(all));
+    tulisData(LS.LOGIN_ATTEMPTS, all);
     return all[email];
   } catch { return { count: 1, lockedUntil: null }; }
 };
 
 export const clearLoginAttempts = (email) => {
   try {
-    const all = JSON.parse(localStorage.getItem(LS.LOGIN_ATTEMPTS) || '{}');
+    const all = (bacaData(LS.LOGIN_ATTEMPTS, null) || {});
     delete all[email];
-    localStorage.setItem(LS.LOGIN_ATTEMPTS, JSON.stringify(all));
+    tulisData(LS.LOGIN_ATTEMPTS, all);
   } catch { /* noop */ }
 };
 
@@ -156,19 +158,17 @@ export const isLockedOut = (email) => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const seedUsers = () => {
-  const existing = localStorage.getItem(LS.USERS);
-  if (!existing) {
-    localStorage.setItem(LS.USERS, JSON.stringify(DEMO_USERS));
+  if (loadUsers().length === 0) {
+    tulisData(LS.USERS, DEMO_USERS);
   }
 };
 
 export const loadUsers = () => {
-  try { return JSON.parse(localStorage.getItem(LS.USERS) || '[]'); }
-  catch { return []; }
+  return bacaDaftar(LS.USERS);
 };
 
 export const saveUsers = (users) => {
-  localStorage.setItem(LS.USERS, JSON.stringify(users));
+  tulisData(LS.USERS, users);
 };
 
 /**
@@ -204,7 +204,7 @@ export const attemptLogin = (email, password) => {
   const sessionId = generateSessionId();
   const now = Date.now();
   const session = { userId: user.id, sessionId, loginAt: now, lastActivity: now };
-  sessionStorage.setItem(LS.SESSION, JSON.stringify(session)); // [SEC-FIX] sessionStorage resets on tab close
+  tulisSesi(LS.SESSION, session); // [SEC-FIX] sessionStorage resets on tab close
   // update lastLogin
   const updatedUsers = users.map(u => u.id === user.id ? { ...u, lastLogin: new Date().toISOString() } : u);
   saveUsers(updatedUsers);
@@ -217,32 +217,31 @@ export const attemptLogin = (email, password) => {
  */
 export const getCurrentUser = ({ catatAktivitas = true } = {}) => {
   try {
-    const raw = sessionStorage.getItem(LS.SESSION);
-    if (!raw) return null;
-    const session = JSON.parse(raw);
+    const session = bacaSesi(LS.SESSION, null);
+    if (!session) return null;
     const now = Date.now();
     // Check absolute session max (8h)
     if (now - session.loginAt > SECURITY.SESSION_MAX_MS) {
-      sessionStorage.removeItem(LS.SESSION);
+      hapusSesi(LS.SESSION);
       return null;
     }
     // Check inactivity timeout (30min)
     if (now - session.lastActivity > SECURITY.SESSION_TIMEOUT_MS) {
-      sessionStorage.removeItem(LS.SESSION);
+      hapusSesi(LS.SESSION);
       return null;
     }
     // [SEC-FIX] Re-read role from users store — never trust session-stored role
     const users = loadUsers();
     const user = users.find(u => u.id === session.userId && u.active);
-    if (!user) { sessionStorage.removeItem(LS.SESSION); return null; }
+    if (!user) { hapusSesi(LS.SESSION); return null; }
     // Update lastActivity
-    if (catatAktivitas) sessionStorage.setItem(LS.SESSION, JSON.stringify({ ...session, lastActivity: now }));
+    if (catatAktivitas) tulisSesi(LS.SESSION, { ...session, lastActivity: now });
     return { ...user, sessionId: session.sessionId };
   } catch { return null; }
 };
 
 export const logout = () => {
-  sessionStorage.removeItem(LS.SESSION);
+  hapusSesi(LS.SESSION);
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -250,8 +249,7 @@ export const logout = () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const loadSPK = () => {
-  try { return JSON.parse(localStorage.getItem(LS.SPK) || '[]'); }
-  catch { return []; }
+  return bacaDaftar(LS.SPK);
 };
 
 /**
@@ -272,7 +270,7 @@ export const saveSPK = (data) => {
     }
     return addChecksum(clean);
   });
-  localStorage.setItem(LS.SPK, JSON.stringify(sanitized));
+  tulisData(LS.SPK, sanitized);
 };
 
 /**
@@ -282,10 +280,15 @@ export const saveSPK = (data) => {
 export const loadSPKWithIntegrityCheck = () => {
   const data = loadSPK();
   return data.map(spk => {
-    if (!verifyChecksum(spk)) {
-      return { ...spk, _tampered: true };
-    }
-    return spk;
+    const hasil = verifyChecksum(spk) ? spk : { ...spk, _tampered: true };
+    // Isi yang bukan objek dilewati dan SPK-nya ditandai, supaya satu baris rusak tidak menghentikan aplikasi
+    const bersih = {};
+    ['invoices', 'termins', 'talents'].forEach(k => {
+      if (hasil[k] === undefined || hasil[k] === null) return;
+      const isi = Array.isArray(hasil[k]) ? hasil[k].filter(o => o && typeof o === 'object') : [];
+      if (!Array.isArray(hasil[k]) || isi.length !== hasil[k].length) bersih[k] = isi;
+    });
+    return Object.keys(bersih).length ? { ...hasil, ...bersih, _tampered: true } : hasil;
   });
 };
 
@@ -294,8 +297,7 @@ export const loadSPKWithIntegrityCheck = () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const loadActivityLog = () => {
-  try { return JSON.parse(localStorage.getItem(LS.LOG) || '[]'); }
-  catch { return []; }
+  return bacaDaftar(LS.LOG);
 };
 
 /**
@@ -320,7 +322,7 @@ export const addActivityLog = ({ userId, userName, userRole, sessionId, actionTy
   };
   const existing = loadActivityLog();
   existing.push(entry);
-  localStorage.setItem(LS.LOG, JSON.stringify(existing));
+  tulisData(LS.LOG, existing);
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -374,18 +376,20 @@ export const getAgingColor = (days) => {
   return 'text-red-700';
 };
 
-export const getFakturStatus = (tanggalFaktur) => {
-  if (!tanggalFaktur) return null;
-  const fakturDate = new Date(tanggalFaktur);
-  const expired = new Date(fakturDate.getFullYear(), fakturDate.getMonth() + 1, 10);
-  const sisa = Math.ceil((expired - Date.now()) / 86400000);
+// Batas faktur mengikuti aturan klien. Hasil null berarti klien itu tidak punya batas.
+export const getFakturStatus = (tanggalFaktur, namaClient, hariIni = tanggalLokal()) => {
+  const batas = cariBatas(namaClient);
+  if (!batas || !/^\d{4}-\d{2}-\d{2}$/.test(tanggalFaktur || '') || Number.isNaN(Date.parse(tanggalFaktur))) return null;
+  const [y, m] = tanggalFaktur.split('-').map(Number);
+  const expired = new Date(Date.UTC(y, m, batas));
+  const sisa = Math.round((expired - Date.parse(hariIni + 'T00:00:00Z')) / 86400000);
   let status;
   if (sisa < 0) status = 'Expired';
   else if (sisa === 0) status = 'Jatuh Tempo';
   else if (sisa <= 3) status = 'Kritis';
   else if (sisa <= 7) status = 'Segera Expired';
   else status = 'Berlaku';
-  return { sisa, status, tanggalExpired: tanggalLokal(expired) };
+  return { sisa, status, tanggalExpired: expired.toISOString().slice(0, 10) };
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════

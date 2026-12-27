@@ -1,5 +1,6 @@
 import { calcInvoice, normalisasi, parseNominal, sanitizeString } from './utils';
 import { INVOICE_STATUS, LS } from './constants';
+import { bacaDaftar, tulisData } from './storage';
 
 // ─── Master Fee AE ────────────────────────────────────────────────────────────
 // Satu tarif = { id, namaSales, namaClient, jenis, basis, berlakuMulai, aktif, tiers: [{ min, nilai }] }
@@ -27,14 +28,9 @@ export const FEE_STATUS = {
 export const statusFee = (invoice) =>
   (['Done Payment', 'In Progress'].includes(invoice.feeAEStatus) ? FEE_STATUS.DATA_LAMA : invoice.feeAEStatus);
 
-export const loadFeeRules = () => {
-  try {
-    const data = JSON.parse(localStorage.getItem(LS.FEE_AE) || '[]');
-    return Array.isArray(data) ? data : [];
-  } catch { return []; }
-};
+export const loadFeeRules = () => bacaDaftar(LS.FEE_AE, [], r => Array.isArray(r.tiers) && r.tiers.every(t => t && typeof t === 'object') && typeof r.namaSales === 'string');
 
-export const saveFeeRules = (rules) => localStorage.setItem(LS.FEE_AE, JSON.stringify(rules));
+export const saveFeeRules = (rules) => tulisData(LS.FEE_AE, rules);
 
 const angka = (v) => (v === '' || v === null || v === undefined ? NaN : Number(String(v).replace(',', '.')));
 

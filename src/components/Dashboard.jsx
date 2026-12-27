@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatRp, diffDays, getAgingBucket, kasDiharapkan, normalisasi } from '../utils';
+import { daftarKejar, statusTermin } from '../termin';
 import { SPK_STATUS, INVOICE_STATUS, ROLES } from '../constants';
 
 const Card = ({ label, value, sub, color = 'blue' }) => {
@@ -17,6 +18,7 @@ const PIPELINE = [
   { key: 'preSPK', label: 'Pre-SPK / Draft', color: 'bg-gray-200 text-gray-700' },
   { key: 'menunggu', label: 'Menunggu SPK', color: 'bg-yellow-200 text-yellow-800' },
   { key: 'aktif', label: 'SPK Aktif', color: 'bg-blue-200 text-blue-800' },
+  { key: 'siapTagih', label: 'Siap Ditagih', color: 'bg-cyan-200 text-cyan-800' },
   { key: 'invoiceTerkirim', label: 'Invoice Terkirim', color: 'bg-indigo-200 text-indigo-800' },
   { key: 'fakturTerkirim', label: 'Faktur Terkirim', color: 'bg-purple-200 text-purple-800' },
   { key: 'donePayment', label: 'Done Payment', color: 'bg-green-200 text-green-800' },
@@ -39,11 +41,12 @@ export default function Dashboard({ spkData, user, onNavigate }) {
   }));
 
   // Pipeline counts
-  const pipeline = { preSPK: 0, menunggu: 0, aktif: 0, invoiceTerkirim: 0, fakturTerkirim: 0, donePayment: 0 };
+  const pipeline = { preSPK: 0, menunggu: 0, aktif: 0, siapTagih: 0, invoiceTerkirim: 0, fakturTerkirim: 0, donePayment: 0 };
   myData.forEach(s => {
     if (s.status === SPK_STATUS.DRAFT) pipeline.preSPK++;
     else if (s.status === SPK_STATUS.MENUNGGU) pipeline.menunggu++;
     else if (s.status === SPK_STATUS.AKTIF) pipeline.aktif++;
+    if (s.status === SPK_STATUS.AKTIF) pipeline.siapTagih += (s.termins || []).filter(t => ['siap', 'terlambat'].includes(statusTermin(t, s))).length;
     (s.invoices || []).forEach(inv => {
       if (inv.status === INVOICE_STATUS.TERKIRIM) pipeline.invoiceTerkirim++;
       else if (inv.status === INVOICE_STATUS.FAKTUR_TERKIRIM) pipeline.fakturTerkirim++;
@@ -58,12 +61,20 @@ export default function Dashboard({ spkData, user, onNavigate }) {
     if (d !== null) aging[getAgingBucket(d)] = (aging[getAgingBucket(d)] || 0) + 1;
   }));
 
+  const mendesak = user.role === ROLES.SALES ? [] : daftarKejar(spkData).filter(r => r.mendesak);
+
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-bold text-gray-800">Dashboard</h2>
         <p className="text-sm text-gray-500">Ringkasan eksekutif SPKProgress</p>
       </div>
+
+      {mendesak.length > 0 && (
+        <button onClick={() => onNavigate('kejar')} className="w-full text-left bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-800 hover:bg-red-100">
+          <strong>{mendesak.length} tagihan mendesak</strong> senilai {formatRp(mendesak.reduce((a, r) => a + r.nilai, 0))}. Buka Daftar Kejar
+        </button>
+      )}
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
